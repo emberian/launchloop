@@ -549,6 +549,8 @@ def bias_only_envelope(law, seed=0.0001):
             passive_open_m=length,
         )
 
+    if seed == 0 or (law.kind == "pinned" and law.leak == 0):
+        return dict(trim_off_clear_cells=math.inf)
     # Time until the catch rail under bias alone; this is an exit-clearance limit.
     def flight(u):
         x = x0 + u * u
@@ -677,6 +679,7 @@ def track_dropout_bvp(
     EI_s: float = 5.02e4,
     g_0: float = 0.010,
     pitch: float = 2.0,
+    samples_per_cell: int = 4,
 ) -> dict:
     """Continue the static fault drive from bias, using center displacement through a fold.
 
@@ -705,16 +708,21 @@ def track_dropout_bvp(
     if mode not in ("open", "stuck") or chi <= 1 or not 0 < M_fail < 790:
         raise ValueError("Expected an open/stuck fault in the interior and chi > 1")
 
-    # Eliminate the four fixed boundary nodes of the original 800-node mesh.
-    n = 796
+    if not isinstance(samples_per_cell, int) or samples_per_cell < 1:
+        raise ValueError("samples_per_cell must be a positive integer")
+    # Refine the spatial force law without moving the fault edges or reducing
+    # the physical pitch of the upstream material-rate measurement.
+    dx = pitch / samples_per_cell
+    n = 800*samples_per_cell - 4
+    width = M_fail*samples_per_cell
     fail = np.zeros(n, bool)
     mid = n // 2
-    fail[mid - M_fail // 2 : mid - M_fail // 2 + M_fail] = True
+    fail[mid - width // 2 : mid - width // 2 + width] = True
 
     def stencil(values, offsets, order):
-        return diags(values, offsets, shape=(n, n), format="csc") / pitch**order
+        return diags(values, offsets, shape=(n, n), format="csc") / dx**order
 
-    d1 = stencil([-1.0, 1.0], [-1, 0], 1)
+    d1 = stencil([-1.0, 1.0], [-samples_per_cell, 0], 1) / samples_per_cell
     d2 = stencil([1.0, -2.0, 1.0], [-1, 0, 1], 2)
     d4 = stencil([1.0, -4.0, 6.0, -4.0, 1.0], [-2, -1, 0, 1, 2], 4)
     lr = mr * v * v * d2 + br * d4
@@ -866,9 +874,9 @@ def track_dropout_bvp(
 
 
 def track_fault_transient(
-    M_fail, chi, mode="stuck", dx=2.0, stop=0.6, g0=0.01, span=1600.0, relative_rate=True
+    M_fail, chi, mode="stuck", dx=2.0, stop=0.6, g0=0.01, span=1600.0, relative_rate=True, ramp_time=0.0
 ):
-    """Suddenly switch finite cells. Explicit material transport and Heun mechanical updates.
+    """Switch finite cells in a step or smooth ramp. Advect and advance mechanics explicitly.
 
     The incoming rotor is undisturbed. The sheath has the same local 3 rad/s
     foundation as the BVP, with the 0.8 damping ratio of the track support.
@@ -885,14 +893,17 @@ def track_fault_transient(
     state = np.zeros((4, n))  # zr, D_t zr, zs, d_t zs
     peak = 0.0
 
-    def rate(y):
+    target = chi if mode == "stuck" else 0.
+    def rate(y, time):
+        fraction = min(time/ramp_time, 1.) if ramp_time > 0 else 1.
+        drive = 1 + (target-1)*fraction**2*(3-2*fraction)
         zr, w, zs, u = y
         raw = 1 + (kg * (zr - zs) + cr * (w - u if relative_rate else w)) / f0
         force = 0.05 * (np.logaddexp(0.0, raw / 0.05) - np.logaddexp(0.0, (raw - chi) / 0.05))
         if mode == "stuck":
-            force[fault] = chi / np.maximum(1 + (zr[fault] - zs[fault]) / g0, 0.001) ** 2
+            force[fault] = drive / np.maximum(1 + (zr[fault] - zs[fault]) / g0, 0.001) ** 2
         elif mode == "open":
-            force[fault] = 0.0
+            force[fault] = drive
         else:
             raise ValueError(mode)
         df = f0 * (force - 1)
@@ -917,8 +928,8 @@ def track_fault_transient(
         # Convect the rotor exactly one mesh interval on the characteristic grid.
         state[:2, 1:] = state[:2, :-1]
         state[:2, 0] = 0.0
-        k1 = rate(state)
-        state += dt / 2 * (k1 + rate(state + dt * k1))
+        k1 = rate(state, (tick-1)*dt)
+        state += dt / 2 * (k1 + rate(state + dt * k1, tick*dt))
         excursion = float(np.max(np.abs(state[0] - state[2])))
         peak = max(peak, excursion)
         if excursion >= g0:
@@ -1241,6 +1252,33 @@ def verify_all() -> None:
     assert 395.0 < lof_sub_6mm["disturb_len_m"] < 405.0
 
 
+def print_cruise_fault_envelopes():
+    print("\n=== 3. 80 km Cruise Track Dropout Envelope (2.0 m cells, g_0 = 10 mm, T_s = 500 kN) ===")
+    for mode in ("open", "frozen", "stuck"):
+        for chi in (2.0, 4.0):
+            for m in range(1, 790):
+                result = track_dropout_bvp(m, chi, mode)
+                if result["ok"] is None:
+                    raise RuntimeError(f"Unresolved cruise continuation at M={m}: {result}")
+                if not result["ok"]:
+                    if mode == "stuck":
+                        assert result["status"] == "fold" and m-1 == (2 if chi == 2 else 0), result
+                    print(f"  {mode} chi={chi:g}: M={m-1} before {result['status']}", end="")
+                    if result["status"] == "fold":
+                        print(f" at drive {result['fold_drive']:.5f}", end="")
+                    print()
+                    break
+    for cells, drive in [(1, 2.), (2, 2.), (1, 4.)]:
+        transient = track_fault_transient(cells, drive, dx=1., stop=2.)
+        expected = "clear at horizon" if (cells, drive) == (1, 2.) else "contact"
+        assert transient["status"] == expected, transient
+        print(f"  sudden stuck M={cells}, chi={drive:g}: {transient}")
+
+    ramp = track_fault_transient(2, 2., dx=1., stop=2., ramp_time=1.)
+    assert ramp["status"] == "clear at horizon" and ramp["peak_gap_mm"] < 2., ramp
+    print(f"  two stuck cells, 1 s ramp to twice drive: {ramp}")
+
+
 def main() -> None:
     verify_all()
     plants = deflector_plants()
@@ -1289,24 +1327,7 @@ def main() -> None:
 
     print_suspension_envelopes()
 
-    print("\n=== 3. 80 km Cruise Track Dropout Envelope (2.0 m cells, g_0 = 10 mm, T_s = 500 kN) ===")
-    for mode in ("open", "frozen", "stuck"):
-        for chi in (2.0, 4.0):
-            for m in range(1, 790):
-                result = track_dropout_bvp(m, chi, mode)
-                if result["ok"] is None:
-                    raise RuntimeError(f"Unresolved cruise continuation at M={m}: {result}")
-                if not result["ok"]:
-                    print(f"  {mode} chi={chi:g}: M={m-1} before {result['status']}", end="")
-                    if result["status"] == "fold":
-                        print(f" at drive {result['fold_drive']:.5f}", end="")
-                    print()
-                    break
-    for cells, drive in [(1, 2.), (2, 2.), (1, 4.)]:
-        transient = track_fault_transient(cells, drive, dx=1., stop=2.)
-        expected = "clear at horizon" if (cells, drive) == (1, 2.) else "contact"
-        assert transient["status"] == expected, transient
-        print(f"  sudden stuck M={cells}, chi={drive:g}: {transient}")
+    print_cruise_fault_envelopes()
 
     print("\n=== 4. Vehicle + Sled Bolus Transit on 80 km Track (Lofstrom 5 t vs Full 7 t Equatorial) ===")
     lof_sub = lofstrom_bolus_surge(0.658 * 8_000.0, 5_000.0, delta_z_allow=0.005, V_o_override=8_000.0, mu_override=2.0)
