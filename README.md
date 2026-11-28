@@ -69,7 +69,16 @@ Every derivation, solver, and review credits the contributing models openly:
   - [`reviews/03-kimi-eddy-wave1.md`](reviews/03-kimi-eddy-wave1.md): eddy-current harmonic drag & commercial capacitor ledger (**Kimi**).
   - [`reviews/04-grok-dropout-wave1.md`](reviews/04-grok-dropout-wave1.md): nonlinear deflector dropout runs & errata (**Grok**).
   - [`reviews/05-claude-wave2-review.md`](reviews/05-claude-wave2-review.md): Wave-2 critique separating material constants from 1985 parts lists (**Claude**).
+  - [`reviews/06-astra-design-space-wave2-pass1.md`](reviews/06-astra-design-space-wave2-pass1.md) & [`reviews/07-astra-design-space-wave2-pass2.md`](reviews/07-astra-design-space-wave2-pass2.md): final reports of the blind design-space worker behind `docs/05` (**GPT-6.2 Astra**).
 - [`START.md`](START.md), [`TERMINAL.md`](TERMINAL.md), & [`sources/`](sources/): problem seed and forum/Orion's Arm finds from [nextember](https://github.com/emberian/nextember).
+
+---
+
+## State after the second wave (2026-11-28)
+
+- [`lean/LaunchLoop.lean`](lean/LaunchLoop.lean) (**Gemini 4 Carbon**): 15 algebraic lemmas over `Rat`, written in core Lean 4.36.0 with no Mathlib. They restate closed-form steps from `docs/02`, `docs/04`, `docs/05` and `docs/06`: the flux-pinned force law and zero-leakage Earnshaw cancellation, the two-frame damping threshold, the long-wave buckling discriminant, the weighted Cauchy–Schwarz heat floor, the superconductor self-mass radius floor, and the OPEN-dropout saddle bound. These are identities and inequalities about the formulas. They do not formalise the PDEs or the simulations. In `moving_quadrupole_loop_zero_drag_and_passive`, the zero-axial-drag conjunct is stated with the axial force fixed at `0` by hypothesis, so only the dissipation half has content. The session reported a clean build on bb2 with no `sorry`. A `LaunchLoop.olean` built from the committed source is present there.
+- The `src/*.py` suites behind `docs/04`–`docs/07` were written by GPT-6.2 Astra workers. The session reported running each one to exit 0 on the Mac before committing it. For `docs/06` and `docs/07`, the terminal output it captured matches the figures above (for example ORS `[0, 0, 0, 0]` exterior poles at all nine drift corners, and the `+0.816915/s` defect mode).
+- Not yet in this tree: wave-3 work by Devin (local fault bridging of the `+0.8169/s` dropout defect mode, and Farrow fractional-delay spin-up) and by Kimi (shell ovalization, Timoshenko dispersion and sliding-joint Floquet analysis). Both were still running when this section was written.
 
 ---
 
