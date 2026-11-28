@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Nonlinear 1/g^2 reluctance dynamics, contiguous coil dropouts, and sled bolus transit.
+"""Nonlinear attractive, persistent-flux and repulsive suspensions, cell faults and sled transit.
 
 Companion executable solver for docs/04-nonlinear-dynamics-and-faults.md.
 Covers three coupled nonlinear/transient regimes without linear small-gap approximations:
@@ -8,7 +8,7 @@ Covers three coupled nonlinear/transient regimes without linear small-gap approx
      dynamics on the 14 km D-deflector and 6 km Ambit:
        - Uncontrolled constant-current crash vs. shorted-coil Lenz flux-pinning crash
        - Exact closed-loop recoverable gap capture basin under 600 V / I_max / 2.0 T limits
-       - Optical sensor noise floor propagation under sampled-data feedback
+       - Fixed-flux linkage, opposing repulsive face, field ceilings and separate finite trim
 
   2. Contiguous failed-coil dropout survival envelope M_max(chi, tau_slew):
        - Exact analytical first-integral separatrix & turn-around theorems for OPEN and
@@ -176,17 +176,17 @@ def simulate_single_mode_rl(
             v_back = -p.L_g0 * curr_eff * (p.g_0 / (g ** 2)) * edot
             didt = (p.R_cell * (p.I_0 - curr_eff) - v_back) / L_tot
         elif mode == "closed_loop":
-            curr_eff = float(np.clip(curr, I_min, I_max))
+            curr_eff = min(I_max, max(I_min, curr))
             # Desired inward acceleration to drive eta -> 0 critically damped:
             a_des = -(p.omega_n ** 2) * eta - 2.0 * p.omega_n * edot
             u_des = ((g / p.g_0) ** 2) * max(0.0, 1.0 - a_des / p.a_0)
             u_des = min(u_des, p.chi_eff)
-            I_ref = float(np.clip(p.I_0 * math.sqrt(u_des), I_min, I_max))
+            I_ref = min(I_max, max(I_min, p.I_0 * math.sqrt(u_des)))
             L_tot = p.L_leak + p.L_g0 * (p.g_0 / g)
             v_back = -p.L_g0 * curr_eff * (p.g_0 / (g ** 2)) * edot
             # High-gain inner current servo clamped to +/- V_bus around bias IR drop:
             v_trim_unsat = p.R_cell * (curr_eff - p.I_0) + v_back + L_tot * 40_000.0 * (I_ref - curr_eff)
-            v_trim = float(np.clip(v_trim_unsat, -p.V_bus, +p.V_bus))
+            v_trim = min(p.V_bus, max(-p.V_bus, v_trim_unsat))
             didt = (v_trim - p.R_cell * (curr_eff - p.I_0) - v_back) / L_tot
             if (curr <= I_min and didt < 0.0) or (curr >= I_max and didt > 0.0):
                 didt = 0.0
@@ -232,7 +232,7 @@ def find_capture_basin_um(p: DeflectorNonlinearPlant, sign: int) -> float:
     """Binary-search maximum recoverable initial offset |eta(0)| [um] in direction `sign` (+1 or -1)."""
     lo = 0.0
     hi = p.g_0 * 0.999
-    for _ in range(28):
+    for _ in range(18):  # < 0.004 um on the 1 mm plant
         mid = 0.5 * (lo + hi)
         res = simulate_single_mode_rl(p, sign * mid, mode="closed_loop", t_max=5.0e-3)
         if res["recovered"]:
@@ -327,7 +327,7 @@ def simulate_deflector_dropout_pde(
         if eta * w > 0.0:
             return chi if eta > 0.0 else 0.0
         a_des = -(wn ** 2) * eta - 2.0 * wn * w
-        return float(np.clip(((g / p.g_0) ** 2) * (1.0 - a_des / p.a_0), 0.0, chi))
+        return min(chi, max(0., (g/p.g_0)**2 * (1-a_des/p.a_0)))
 
     def rhs_slew(t: float, y: np.ndarray) -> list[float]:
         eta, w, u_curr = float(y[0]), float(y[1]), float(y[2])
@@ -337,15 +337,16 @@ def simulate_deflector_dropout_pde(
             u_eff = u_tgt
             du = 0.0
         else:
-            u_eff = float(np.clip(u_curr, 0.0, chi))
+            u_eff = min(chi, max(0., u_curr))
             err = u_tgt - u_eff
             # Smooth sub-microsecond switching layer around +/- slew_rate:
-            du = float(np.clip(err / 2.0e-7, -slew_rate, +slew_rate))
+            du = min(slew_rate, max(-slew_rate, err / 2.0e-7))
         acc = p.a_0 * (1.0 - u_eff * ((p.g_0 / g) ** 2))
         return [w, acc, du]
 
     def hit_wall(_t: float, y: np.ndarray) -> float:
-        return p.g_0 - abs(float(y[0]))
+        # Resolve the final nanometer before the ideal, uncapped pole singularity.
+        return p.g_0 - 1e-9 - abs(float(y[0]))
 
     hit_wall.terminal = True
     hit_wall.direction = -1.0
@@ -355,16 +356,19 @@ def simulate_deflector_dropout_pde(
         rhs_slew,
         (0.0, t_end),
         [0.0, 0.0, u_init],
-        method="RK45",
+        method="LSODA" if tau_slew > 0 else "RK45",
         rtol=1.0e-7,
         atol=1.0e-10,
-        max_step=max(p.pitch / p.v_r / 4.0, 1.0e-6),
+        max_step=.03/wn,
         events=hit_wall,
+        dense_output=True,
     )
-    eta_arr = sol.y[0]
-    crashed = bool(sol.t_events[0].size > 0) or float(np.max(np.abs(eta_arr))) >= p.g_0 - 1.0e-9
-    if crashed:
+    if not sol.success:
+        raise RuntimeError(sol.message)
+    if sol.t_events[0].size:
         return {"ok": False, "peak_mm": p.g_0 * 1.0e3, "ei_shift_um": 0.0}
+    # Uniform output sampling decouples the tail/peak tests from adaptive step counts.
+    eta_arr = sol.sol(np.linspace(0., t_end, 2049))[0]
 
     # Implicit Euler-Bernoulli 4th-order perturbation solve around the converged streaming trajectory:
     # (m_r * v_r^2 * D2 + EI_r * D4 - df/deta) * delta_eta = -EI_r * D4 * eta_0
@@ -372,7 +376,7 @@ def simulate_deflector_dropout_pde(
     if include_bending and M_fail > 0:
         dx = 0.005  # 5 mm grid resolves bending boundary layer sqrt(EI_r / (m_r*v_r^2)) = 6.53 mm!
         x_grid = np.arange(0.0, min(t_end * p.v_r, 12.0), dx)
-        eta_0 = np.interp(x_grid / p.v_r, sol.t, eta_arr)
+        eta_0 = sol.sol(x_grid / p.v_r)[0]
         n_g = len(x_grid)
         D2 = diags([1.0, -2.0, 1.0], [-1, 0, 1], shape=(n_g, n_g), format="csc") / (dx ** 2)
         D4 = diags([1.0, -4.0, 6.0, -4.0, 1.0], [-2, -1, 0, 1, 2], shape=(n_g, n_g), format="csc") / (dx ** 4)
@@ -389,7 +393,7 @@ def simulate_deflector_dropout_pde(
     lost_sep = (mode == "open") and (peak_mm >= eta_sep_mm - 1.0e-6)
     tail_mm = float(np.max(np.abs(eta_arr[-max(5, len(eta_arr) // 20) :]))) * 1.0e3
     return {
-        "ok": (not crashed) and (not lost_sep) and (peak_mm < p.g_0 * 1.0e3 - 1.0e-4) and (tail_mm < 0.02 * p.g_0 * 1.0e3),
+        "ok": (not lost_sep) and (peak_mm < p.g_0 * 1.0e3 - 1.0e-4) and (tail_mm < 0.02 * p.g_0 * 1.0e3),
         "peak_mm": peak_mm,
         "ei_shift_um": ei_shift_um,
     }
@@ -401,13 +405,30 @@ def max_survivable_cells_pde(
     mode: str,
     tau_slew: float = 0.0,
 ) -> tuple[int, float]:
-    lo = 0
-    hi = 55
-    if not simulate_deflector_dropout_pde(p, 1, chi, mode, tau_slew=tau_slew, include_bending=False)["ok"]:
-        return 0, 0.0
+    if chi < 1:
+        raise ValueError("A recovery ceiling below bias cannot hold the nominal gap")
+    if mode == "frozen" or (mode == "stuck" and chi == 1):
+        return math.inf, 0.0
+    if mode == "open":
+        bound = exact_open_dropout_limit(chi, p.R_d, p.g_0, p.pitch)
+    elif mode == "stuck":
+        bound = exact_stuck_dropout_limit(chi, p.R_d, p.g_0, p.pitch, p.v_r)
+    else:
+        raise ValueError(mode)
+
+    def clear(m):
+        return simulate_deflector_dropout_pde(p, m, chi, mode, tau_slew, include_bending=False)["ok"]
+
+    lo = int(bound["M_int"])
+    if lo and not clear(lo):
+        lo, hi = 0, lo
+    else:
+        hi = lo + 1
+        while clear(hi):
+            lo, hi = hi, hi + max(1, hi // 4)
     while hi - lo > 1:
-        mid = (lo + hi) // 2
-        if simulate_deflector_dropout_pde(p, mid, chi, mode, tau_slew=tau_slew, include_bending=False)["ok"]:
+        mid = (hi + lo) // 2
+        if clear(mid):
             lo = mid
         else:
             hi = mid
@@ -426,108 +447,121 @@ class GapSuspension:
 
     plant: DeflectorNonlinearPlant
     kind: str
-    leak: float = 0.
+    leak: float = 0.0
 
     @property
     def gap(self):
-        return .050 if self.kind == "repulsive" else self.plant.g_0
+        return 0.050 if self.kind == "repulsive" else self.plant.g_0
 
     @property
     def trim_limit(self):
-        return self.plant.b_cur*self.plant.I_trim_max/self.plant.f_0
+        return self.plant.b_cur * self.plant.I_trim_max / self.plant.f_0
 
     def force(self, x, command):
         """command in [-1,1]. Independent signed force trim on a persistent bias."""
         p = self.plant
         if self.kind == "unpinned":
-            force = .5*(command+1)*p.chi_amp / max(1+x, 1e-12)**2
+            force = 0.5 * (command + 1) * p.chi_amp / max(1 + x, 1e-12) ** 2
         elif self.kind == "pinned":
             # I/I0 = (1+x)/(1+leak*x) exactly on lambda=L(g0)*I0.
-            force = (1+self.leak*x)**-2 + self.trim_limit*command
+            force = (1 + self.leak * x) ** -2 + self.trim_limit * command
         elif self.kind == "repulsive":
-            force = 1/max(1-x,1e-12) + self.trim_limit*command
+            force = 1 / max(1 - x, 1e-12) + self.trim_limit * command
         else:
             raise ValueError(self.kind)
-        return min(p.chi_sat, max(0., force))
+        return min(p.chi_sat, max(0.0, force))
 
     def potential(self, x, command):
         """Integral of F/f0 - 1 in dimensionless gap, with field saturation."""
-        return quad(lambda y: self.force(y, command)-1, 0, x, epsabs=1e-10)[0]
+        return quad(lambda y: self.force(y, command) - 1, 0, x, epsabs=1e-10)[0]
 
 
 def suspension_envelope(law):
     """Rest capture and recoverable field-loss/stuck lengths with instantaneous optimal trim."""
-    lower, upper = -1., 1.
+    lower, upper = -1.0, 1.0
     if law.kind == "repulsive":
         # Strong restoration can throw an initially stationary parcel into the opposite stop.
-        for command in (-1., 1.):
+        for command in (-1.0, 1.0):
             edge = -command
             barrier = law.potential(-edge, command)
             if law.potential(edge, command) > barrier:
-                crossing = brentq(lambda y: law.potential(y,command)-barrier,
-                                  min(0.,edge), max(0.,edge))
+                crossing = brentq(
+                    lambda y: law.potential(y, command) - barrier, min(0.0, edge), max(0.0, edge)
+                )
                 if edge > 0:
                     upper = crossing
                 else:
                     lower = crossing
     else:
-        if law.force(1.,1) <= 1:
-            upper = brentq(lambda y: law.force(y,1)-1, 0., 1.)
-        if law.force(-1.,-1) >= 1:
-            lower = brentq(lambda y: law.force(y,-1)-1, -1., 0.)
+        if law.force(1.0, 1) <= 1:
+            upper = brentq(lambda y: law.force(y, 1) - 1, 0.0, 1.0)
+        if law.force(-1.0, -1) >= 1:
+            lower = brentq(lambda y: law.force(y, -1) - 1, -1.0, 0.0)
 
     # OPEN is a loss of the ENTIRE field. Work of maximum downstream inward braking.
-    energy_at_upper = law.potential(upper,1)
-    exit_open = brentq(lambda y: y+law.potential(y,1)-energy_at_upper, 0., upper)
-    length_scale = math.sqrt(law.plant.R_d*law.gap)
-    open_length = length_scale*math.sqrt(2*exit_open)
+    energy_at_upper = law.potential(upper, 1)
+    exit_open = brentq(lambda y: y + law.potential(y, 1) - energy_at_upper, 0.0, upper)
+    length_scale = math.sqrt(law.plant.R_d * law.gap)
+    open_length = length_scale * math.sqrt(2 * exit_open)
     # A stuck drive follows maximum force. If it turns before the lower rest
     # boundary, its whole periodic orbit returns through the nominal initial state.
-    energy_at_lower = law.potential(lower,-1)
-    if law.potential(lower,1) > 0:
+    energy_at_lower = law.potential(lower, -1)
+    if law.potential(lower, 1) > 0:
         stuck_length = math.inf
     else:
-        exit_stuck = brentq(lambda y: law.potential(y,-1)-law.potential(y,1)-energy_at_lower,
-                            lower, 0.)
+        exit_stuck = brentq(
+            lambda y: law.potential(y, -1) - law.potential(y, 1) - energy_at_lower, lower, 0.0
+        )
+
         # y=-u² removes the integrable singularity at departure from rest.
         def elapsed(u):
-            return 2*u/math.sqrt(-2*law.potential(-u*u,1))
-        stuck_length = length_scale*quad(elapsed,0,math.sqrt(-exit_stuck))[0]
+            return 2 * u / math.sqrt(-2 * law.potential(-u * u, 1))
+
+        stuck_length = length_scale * quad(elapsed, 0, math.sqrt(-exit_stuck))[0]
 
     def whole(length):
-        return math.ceil(length/law.plant.pitch)-1 if math.isfinite(length) else math.inf
+        return math.ceil(length / law.plant.pitch) - 1 if math.isfinite(length) else math.inf
 
-    return dict(rest_mm=(1000*law.gap*lower, 1000*law.gap*upper),
-                open_cells=whole(open_length), stuck_cells=whole(stuck_length),
-                open_length=open_length, stuck_length=stuck_length,
-                coast_length=length_scale*math.sqrt(2))
+    return dict(
+        rest_mm=(1000 * law.gap * lower, 1000 * law.gap * upper),
+        open_cells=whole(open_length),
+        stuck_cells=whole(stuck_length),
+        open_length=open_length,
+        stuck_length=stuck_length,
+        coast_length=length_scale * math.sqrt(2),
+    )
 
 
-def bias_only_envelope(law, seed=.0001):
+def bias_only_envelope(law, seed=0.0001):
     """Positive entry offset with trim dead, and passive reentry after total field loss."""
-    x0 = seed/law.gap
+    x0 = seed / law.gap
     # For the unpinned circuit, unit bias is interior to the squared-current range.
-    cmd = 2/law.plant.chi_amp-1 if law.kind == "unpinned" else 0.
-    potential = lambda x: law.potential(x,cmd)
+    cmd = 2 / law.plant.chi_amp - 1 if law.kind == "unpinned" else 0.0
+    potential = lambda x: law.potential(x, cmd)
     if law.kind == "repulsive":
         barrier = min(potential(-1), potential(1))
         assert potential(x0) < barrier and law.trim_limit < barrier
-        exit_open = brentq(lambda x: x+potential(x)-barrier, 0., 1.)
-        length = math.sqrt(2*law.plant.R_d*law.gap*exit_open)
-        return dict(trim_off_clear_cells=math.inf, passive_open_cells=math.ceil(length/law.plant.pitch)-1,
-                    passive_open_m=length)
+        exit_open = brentq(lambda x: x + potential(x) - barrier, 0.0, 1.0)
+        length = math.sqrt(2 * law.plant.R_d * law.gap * exit_open)
+        return dict(
+            trim_off_clear_cells=math.inf,
+            passive_open_cells=math.ceil(length / law.plant.pitch) - 1,
+            passive_open_m=length,
+        )
+
     # Time until the catch rail under bias alone; this is an exit-clearance limit.
     def flight(u):
-        x = x0+u*u
+        x = x0 + u * u
         # For the uncapped attractive law, integrate the bias work analytically.
-        leak = law.leak if law.kind == "pinned" else 1.
-        kinetic = u*u * (1-1/((1+leak*x0)*(1+leak*x)))
-        return 2*u/math.sqrt(2*kinetic)
-    time = quad(flight,0,math.sqrt(1-x0))[0]*math.sqrt(law.gap/law.plant.a_0)
-    return dict(trim_off_clear_cells=math.ceil(time*law.plant.v_r/law.plant.pitch)-1)
+        leak = law.leak if law.kind == "pinned" else 1.0
+        kinetic = u * u * (1 - 1 / ((1 + leak * x0) * (1 + leak * x)))
+        return 2 * u / math.sqrt(2 * kinetic)
+
+    time = quad(flight, 0, math.sqrt(1 - x0))[0] * math.sqrt(law.gap / law.plant.a_0)
+    return dict(trim_off_clear_cells=math.ceil(time * law.plant.v_r / law.plant.pitch) - 1)
 
 
-def trimmed_capture(law, x0=0., cells=0, fault="open"):
+def trimmed_capture(law, x0=0.0, cells=0, fault="open"):
     """Nonlinear time realization with a separate voltage-limited, reciprocal force winding.
 
     Integrate the dead interval and recovery separately so the solver lands on the
@@ -536,86 +570,93 @@ def trimmed_capture(law, x0=0., cells=0, fault="open"):
     """
     p = law.plant
     gap = law.gap
-    freq = math.sqrt(p.a_0/gap)
+    freq = math.sqrt(p.a_0 / gap)
+
     # Time in units 1/freq, velocity in units gap*freq, trim in units I_trim_max.
     def wall(t, y):
-        return 1.-abs(y[0])
+        return 1.0 - abs(y[0])
+
     wall.terminal, wall.direction = True, -1
 
     def integrate(fun, y, horizon):
-        sol = solve_ivp(fun, (0,horizon), y, events=wall, rtol=2e-7, atol=2e-9,
-                        max_step=.12)
+        sol = solve_ivp(fun, (0, horizon), y, events=wall, rtol=2e-7, atol=2e-9, max_step=0.12)
         if not sol.success:
             raise RuntimeError(sol.message)
-        return sol.y[:,-1], bool(sol.t_events[0].size)
+        return sol.y[:, -1], bool(sol.t_events[0].size)
 
-    y = [x0,0.,0.]
+    y = [x0, 0.0, 0.0]
     if cells:
         if fault not in ("open", "stuck"):
             raise ValueError(fault)
-        def failed(t,y):
-            f = 0 if fault == "open" else law.force(y[0],1.)
-            return [y[1],1-f,0.]
-        y, hit = integrate(failed, y, freq*cells*p.pitch/p.v_r)
+
+        def failed(t, y):
+            f = 0 if fault == "open" else law.force(y[0], 1.0)
+            return [y[1], 1 - f, 0.0]
+
+        y, hit = integrate(failed, y, freq * cells * p.pitch / p.v_r)
         if hit:
             return False
 
     if law.kind == "unpinned":
-        result = simulate_single_mode_rl(p, gap*y[0], "closed_loop", t_max=.005,
-                                         velocity_init=gap*freq*y[1])
+        result = simulate_single_mode_rl(
+            p, gap * y[0], "closed_loop", t_max=0.005, velocity_init=gap * freq * y[1]
+        )
         return result["recovered"]
 
-    def rhs(t,y):
+    def rhs(t, y):
         x, w, i = y
-        force = law.force(x,i)
+        force = law.force(x, i)
         # Nominal fixed-flux or repulsive bias, before the total field ceiling.
-        bias = (1+law.leak*x)**-2 if law.kind == "pinned" else 1/max(1-x,1e-12)
-        ref = min(1., max(-1., (1 + x + 2*w - bias)/law.trim_limit))
-        emf = p.pitch*p.b_cur*gap*freq*w
-        v_req = p.R_cell*i*p.I_trim_max - emf + p.L_cell*p.I_trim_max*40_000*(ref-i)
-        voltage = min(p.V_bus,max(-p.V_bus,v_req))
-        di = (voltage-p.R_cell*p.I_trim_max*i+emf)/(p.L_cell*p.I_trim_max*freq)
+        bias = (1 + law.leak * x) ** -2 if law.kind == "pinned" else 1 / max(1 - x, 1e-12)
+        ref = min(1.0, max(-1.0, (1 + x + 2 * w - bias) / law.trim_limit))
+        emf = p.pitch * p.b_cur * gap * freq * w
+        v_req = p.R_cell * i * p.I_trim_max - emf + p.L_cell * p.I_trim_max * 40_000 * (ref - i)
+        voltage = min(p.V_bus, max(-p.V_bus, v_req))
+        di = (voltage - p.R_cell * p.I_trim_max * i + emf) / (p.L_cell * p.I_trim_max * freq)
         if (i >= 1 and di > 0) or (i <= -1 and di < 0):
-            di = 0.
-        return [w, 1-force, di]
+            di = 0.0
+        return [w, 1 - force, di]
 
-    y, hit = integrate(rhs, y, 38.)
-    return not hit and max(abs(y[0]),abs(y[1])) < 1e-3
+    y, hit = integrate(rhs, y, 38.0)
+    return not hit and max(abs(y[0]), abs(y[1])) < 1e-3
 
 
 def print_suspension_envelopes():
     print("\nD-section nonlinear gap laws (instantaneous work bounds and finite trim capture)")
     for p in deflector_plants().values():
-        for kind, leak in [("unpinned",0.), ("pinned",.206), ("pinned",.05), ("repulsive",0.)]:
-            law = GapSuspension(p,kind,leak)
+        for kind, leak in [("unpinned", 0.0), ("pinned", 0.206), ("pinned", 0.05), ("repulsive", 0.0)]:
+            law = GapSuspension(p, kind, leak)
             env = suspension_envelope(law)
             print(f"  {p.name} {kind} ell={leak}: {env}", flush=True)
             print(f"    bias only, +100 um seed: {bias_only_envelope(law)}")
             if kind == "unpinned":
-                assert env["open_cells"] == exact_open_dropout_limit(p.chi_amp,p.R_d,p.g_0,p.pitch)["M_int"]
+                assert (
+                    env["open_cells"]
+                    == exact_open_dropout_limit(p.chi_amp, p.R_d, p.g_0, p.pitch)["M_int"]
+                )
             offsets = []
             if kind != "unpinned":  # The voltage-mode attractive rest test is printed in section 1.
-                for sign in (-1,1):
-                    lo, hi = 0., 1.
+                for sign in (-1, 1):
+                    lo, hi = 0.0, 1.0
                     for _ in range(13):
-                        mid = (lo+hi)/2
-                        if trimmed_capture(law, x0=sign*mid):
+                        mid = (lo + hi) / 2
+                        if trimmed_capture(law, x0=sign * mid):
                             lo = mid
                         else:
                             hi = mid
-                    offsets.append(sign*lo*1000*law.gap)
+                    offsets.append(sign * lo * 1000 * law.gap)
             finite = []
-            for mode in ("open","stuck"):
-                bound = env[mode+"_cells"]
+            for mode in ("open", "stuck"):
+                bound = env[mode + "_cells"]
                 if math.isinf(bound):
                     # Verify time response at representative phases of the bounded orbit.
                     # Infinite-length viability above is for optimally switched force.
-                    finite.append([trimmed_capture(law,cells=m,fault=mode) for m in (10,100,300)])
+                    finite.append([trimmed_capture(law, cells=m, fault=mode) for m in (10, 100, 300)])
                     continue
-                lo, hi = 0, int(bound)+1
-                while hi-lo > 1:
-                    mid = (lo+hi)//2
-                    if trimmed_capture(law,cells=mid,fault=mode):
+                lo, hi = 0, int(bound) + 1
+                while hi - lo > 1:
+                    mid = (lo + hi) // 2
+                    if trimmed_capture(law, cells=mid, fault=mode):
                         lo = mid
                     else:
                         hi = mid
@@ -623,14 +664,19 @@ def print_suspension_envelopes():
             if offsets:
                 print(f"    voltage-limited rest offsets {offsets} mm")
             print(f"    voltage-limited field loss/stuck {finite}", flush=True)
-            if kind == "repulsive" and p.R_d == 6000.:
+            if kind == "repulsive" and p.R_d == 6000.0:
                 assert 24.49 < env["coast_length"] < 24.50
-                assert 1.749e-3 < env["coast_length"]/p.v_r < 1.751e-3
+                assert 1.749e-3 < env["coast_length"] / p.v_r < 1.751e-3
 
 
 def track_dropout_bvp(
-    M_fail: int, chi: float, mode: str, T_s: float = 5.0e5, EI_s: float = 5.02e4,
-    g_0: float = 0.010, pitch: float = 2.0,
+    M_fail: int,
+    chi: float,
+    mode: str,
+    T_s: float = 5.0e5,
+    EI_s: float = 5.02e4,
+    g_0: float = 0.010,
+    pitch: float = 2.0,
 ) -> dict:
     """Continue the static fault drive from bias, using center displacement through a fold.
 
@@ -641,59 +687,73 @@ def track_dropout_bvp(
     from scipy.sparse.linalg import splu
     from scipy.special import expit
 
-    mr, ms, v, br, f0 = 3., 7.1, 14_000., 2.51e4, 68.58
-    kg = 16*f0/g_0
-    cr = 1.6*math.sqrt(kg*mr)
+    mr, ms, v, br, f0 = 3.0, 7.1, 14_000.0, 2.51e4, 68.58
+    kg = 16 * f0 / g_0
+    cr = 1.6 * math.sqrt(kg * mr)
     if mode == "frozen":
-        tau = math.sqrt((mr*ms/(mr+ms))*g_0/(2*f0))
-        amp = math.cosh(M_fail*pitch/(v*tau))
-        eta = .001*amp
-        return dict(ok=eta < .5*g_0 and f0+kg*eta <= chi*f0, peak_gap_mm=eta*1e3,
-                    amp_factor=amp, status="entry-offset estimate")
+        tau = math.sqrt((mr * ms / (mr + ms)) * g_0 / (2 * f0))
+        amp = math.cosh(M_fail * pitch / (v * tau))
+        eta = 0.001 * amp
+        return dict(
+            ok=eta < 0.5 * g_0 and f0 + kg * eta <= chi * f0,
+            peak_gap_mm=eta * 1e3,
+            amp_factor=amp,
+            status="entry-offset estimate",
+        )
+    if M_fail == 0 and mode in ("open", "stuck"):
+        return dict(ok=True, status="equilibrium", peak_gap_mm=0.0, zr_peak_mm=0.0, zs_peak_mm=0.0)
     if mode not in ("open", "stuck") or chi <= 1 or not 0 < M_fail < 790:
         raise ValueError("Expected an open/stuck fault in the interior and chi > 1")
 
     # Eliminate the four fixed boundary nodes of the original 800-node mesh.
     n = 796
     fail = np.zeros(n, bool)
-    mid = n//2
-    fail[mid-M_fail//2:mid-M_fail//2+M_fail] = True
+    mid = n // 2
+    fail[mid - M_fail // 2 : mid - M_fail // 2 + M_fail] = True
+
     def stencil(values, offsets, order):
-        return diags(values, offsets, shape=(n,n), format="csc") / pitch**order
-    d1 = stencil([-1.,1.], [-1,0], 1)
-    d2 = stencil([1.,-2.,1.], [-1,0,1], 2)
-    d4 = stencil([1.,-4.,6.,-4.,1.], [-2,-1,0,1,2], 4)
-    lr = mr*v*v*d2 + br*d4
-    ls = -T_s*d2 + EI_s*d4 + ms*9*speye(n)
-    center = np.zeros(2*n+1)
-    center[mid], center[n+mid] = 1., -1.
-    border = csc_matrix(center[None,:])
-    target = chi if mode == "stuck" else 0.
+        return diags(values, offsets, shape=(n, n), format="csc") / pitch**order
+
+    d1 = stencil([-1.0, 1.0], [-1, 0], 1)
+    d2 = stencil([1.0, -2.0, 1.0], [-1, 0, 1], 2)
+    d4 = stencil([1.0, -4.0, 6.0, -4.0, 1.0], [-2, -1, 0, 1, 2], 4)
+    lr = mr * v * v * d2 + br * d4
+    ls = -T_s * d2 + EI_s * d4 + ms * 9 * speye(n)
+    center = np.zeros(2 * n + 1)
+    center[mid], center[n + mid] = 1.0, -1.0
+    border = csc_matrix(center[None, :])
+    target = chi if mode == "stuck" else 0.0
     direction = -1 if mode == "stuck" else 1
+
     # Displacements scaled by g0, forces by f0. Last component is the fault drive.
     def evaluate(x, jac=False):
-        zr, zs, drive = x[:n], x[n:2*n], x[-1]
-        gap = 1+zr-zs
+        zr, zs, drive = x[:n], x[n : 2 * n], x[-1]
+        gap = 1 + zr - zs
         if min(gap) <= 0:
             return None
-        raw = 1 + kg*g_0/f0*(zr-zs) + cr*v*g_0/f0*(d1@zr)
-        width = .05
-        force = width*(np.logaddexp(0., raw/width)-np.logaddexp(0., (raw-chi)/width))
-        force[fail] = drive/gap[fail]**2 if mode == "stuck" else drive
+        raw = 1 + kg * g_0 / f0 * (zr - zs) + cr * v * g_0 / f0 * (d1 @ zr)
+        width = 0.05
+        force = width * (np.logaddexp(0.0, raw / width) - np.logaddexp(0.0, (raw - chi) / width))
+        force[fail] = drive / gap[fail] ** 2 if mode == "stuck" else drive
         if not jac:
-            return np.r_[g_0/f0*(lr@zr)+force-1, g_0/f0*(ls@zs)-force+1]
-        slope = expit(raw/width)-expit((raw-chi)/width)
+            return np.r_[g_0 / f0 * (lr @ zr) + force - 1, g_0 / f0 * (ls @ zs) - force + 1]
+        slope = expit(raw / width) - expit((raw - chi) / width)
         slope[fail] = 0
-        k = slope*kg*g_0/f0
+        k = slope * kg * g_0 / f0
         if mode == "stuck":
-            k[fail] = -2*drive/gap[fail]**3
+            k[fail] = -2 * drive / gap[fail] ** 3
         e = diags(k)
-        a = e + diags(slope*cr*v*g_0/f0)@d1
+        a = e + diags(slope * cr * v * g_0 / f0) @ d1
         u = fail.astype(float)
         if mode == "stuck":
-            u[fail] /= gap[fail]**2
-        return bmat([[g_0/f0*lr+a, -e, csc_matrix(u[:,None])],
-                     [-a, g_0/f0*ls+e, csc_matrix(-u[:,None])]], format="csc")
+            u[fail] /= gap[fail] ** 2
+        return bmat(
+            [
+                [g_0 / f0 * lr + a, -e, csc_matrix(u[:, None])],
+                [-a, g_0 / f0 * ls + e, csc_matrix(-u[:, None])],
+            ],
+            format="csc",
+        )
 
     def permutation_sign(p):
         visited = np.zeros(len(p), bool)
@@ -705,44 +765,62 @@ def track_dropout_bvp(
                     visited[i] = True
                     parity ^= 1
                     i = p[i]
-        return 1-2*parity
+        return 1 - 2 * parity
 
     def correct(x, constraint, value):
         for _ in range(28):
             residual = evaluate(x)
             if residual is None:
                 return None
-            residual = np.r_[residual, (constraint@x)[0]-value]
+            residual = np.r_[residual, (constraint @ x)[0] - value]
             norm = np.linalg.norm(residual, np.inf)
             if norm < 3e-8:
                 return x
             jac = bmat([[evaluate(x, True)], [constraint]], format="csc")
             delta = spsolve(jac, -residual)
-            for scale in 2.**(-np.arange(14)):
-                trial = x+scale*delta
+            for scale in 2.0 ** (-np.arange(14)):
+                trial = x + scale * delta
                 rr = evaluate(trial)
-                if rr is not None and max(np.linalg.norm(rr,np.inf),
-                                          abs((constraint@trial)[0]-value)) < norm:
+                if (
+                    rr is not None
+                    and max(np.linalg.norm(rr, np.inf), abs((constraint @ trial)[0] - value)) < norm
+                ):
                     x = trial
                     break
             else:
                 return None
         return None
 
-    drive_row = csc_matrix(([1.], ([0], [2*n])), shape=(1,2*n+1))
-    x = np.zeros(2*n+1)
-    x[-1] = 1.
-    x = correct(x, drive_row, 1.)
-    step = .04
+    def result_at(point, status=None, **extra):
+        zr, zs = point[:n], point[n:-1]
+        peak = float(np.max(np.abs(zr - zs))) * g_0 * 1000
+        if status is None:
+            status = "equilibrium" if peak < 1000 * g_0 else "wall"
+        return dict(
+            ok=status == "equilibrium",
+            status=status,
+            peak_gap_mm=peak,
+            zr_peak_mm=float(np.max(np.abs(zr))) * g_0 * 1000,
+            zs_peak_mm=float(np.max(np.abs(zs))) * g_0 * 1000,
+            **extra,
+        )
+
+    drive_row = csc_matrix(([1.0], ([0], [2 * n])), shape=(1, 2 * n + 1))
+    x = np.zeros(2 * n + 1)
+    x[-1] = 1.0
+    x = correct(x, drive_row, 1.0)
+    step = 0.04
     previous_sign = None
     while x is not None:
-        gap_center = (border@x)[0]
+        gap_center = (border @ x)[0]
         jac = evaluate(x, True)
-        lu = splu(jac[:,:-1])
-        sign = permutation_sign(lu.perm_r)*permutation_sign(lu.perm_c)*np.prod(np.sign(lu.U.diagonal()))
-        tangent = lu.solve(-jac[:,-1].toarray().ravel())
-        du_dgap = 1/(tangent[mid]-tangent[n+mid])
-        if previous_sign is not None and sign != previous_sign and slope_prev*du_dgap < 0:
+        lu = splu(jac[:, :-1])
+        sign = (
+            permutation_sign(lu.perm_r) * permutation_sign(lu.perm_c) * np.prod(np.sign(lu.U.diagonal()))
+        )
+        tangent = lu.solve(-jac[:, -1].toarray().ravel())
+        du_dgap = 1 / (tangent[mid] - tangent[n + mid])
+        if previous_sign is not None and sign != previous_sign and slope_prev * du_dgap < 0:
             # The bordered Jacobian stays regular at a simple fold. Differentiate
             # the converged branch with respect to center gap to locate du/dgap=0.
             def fold_slope(gap):
@@ -750,99 +828,109 @@ def track_dropout_bvp(
                 if point is None:
                     raise RuntimeError("Could not refine bracketed fold")
                 augmented = bmat([[evaluate(point, True)], [border]], format="csc")
-                return spsolve(augmented, np.r_[np.zeros(2*n), 1.])[-1]
+                return spsolve(augmented, np.r_[np.zeros(2 * n), 1.0])[-1]
+
             fold_gap = brentq(fold_slope, *sorted((gap_prev, gap_center)), xtol=1e-10)
             fold = correct(x, border, fold_gap)
-            if (target-1)*(fold[-1]-target) >= 0:
+            if (target - 1) * (fold[-1] - target) >= 0:
                 # Target could lie between the two sampled drives and the extremum.
                 def bias_error(gap):
                     return correct(x, border, gap)[-1] - target
+
                 gap = brentq(bias_error, *sorted((gap_prev, fold_gap)))
                 final = correct(x, border, gap)
-                peak = float(np.max(np.abs(final[:n]-final[n:-1])))*g_0*1000
-                return dict(ok=peak < g_0*1000, status="equilibrium" if peak < g_0*1000 else "wall",
-                            peak_gap_mm=peak)
-            return dict(ok=False, status="fold", fold_gap=fold_gap, fold_drive=fold[-1],
-                        peak_gap_mm=max(abs(fold[:n]-fold[n:-1]))*g_0*1000)
-        if (target-1)*(x[-1]-target) >= -1e-11:
+                return result_at(final)
+            return result_at(fold, "fold", fold_gap=fold_gap, fold_drive=float(fold[-1]))
+        if (target - 1) * (x[-1] - target) >= -1e-11:
             final = correct(x, drive_row, target)
             if final is None:
                 break
-            peak = max(abs(final[:n]-final[n:-1]))*g_0*1000
-            return dict(ok=peak<1000*g_0, status="equilibrium" if peak<1000*g_0 else "wall",
-                        peak_gap_mm=peak)
-        if max(abs(x[:n]-x[n:-1])) >= 1:
-            return dict(ok=False, status="wall", peak_gap_mm=max(abs(x[:n]-x[n:-1]))*g_0*1000)
+            return result_at(final)
+        if np.max(np.abs(x[:n] - x[n:-1])) >= 1:
+            return result_at(x, "wall")
         previous_sign, slope_prev, gap_prev = sign, du_dgap, gap_center
         # Interpolate to target drive before taking a full displacement step.
-        jump = (target-x[-1])/du_dgap
-        if 0 < direction*jump < step*1.3:
+        jump = (target - x[-1]) / du_dgap
+        if 0 < direction * jump < step * 1.3:
             trial = correct(x, drive_row, target)
-            if trial is not None and abs((border@trial)[0]-gap_center) < 1.5*step:
+            if trial is not None and abs((border @ trial)[0] - gap_center) < 1.5 * step:
                 x = trial
                 continue
         trial = None
         while step > 1e-5 and trial is None:
-            trial = correct(x, border, gap_center+direction*step)
+            trial = correct(x, border, gap_center + direction * step)
             if trial is None:
-                step *= .5
+                step *= 0.5
         x = trial
     return dict(ok=None, status="unresolved", peak_gap_mm=math.nan)
 
 
-def track_fault_transient(M_fail, chi, mode="stuck", dx=2., stop=.6, g0=.01, span=1600., relative_rate=True):
+def track_fault_transient(
+    M_fail, chi, mode="stuck", dx=2.0, stop=0.6, g0=0.01, span=1600.0, relative_rate=True
+):
     """Suddenly switch finite cells. Explicit material transport and Heun mechanical updates.
 
     The incoming rotor is undisturbed. The sheath has the same local 3 rad/s
     foundation as the BVP, with the 0.8 damping ratio of the track support.
     """
-    v, mr, ms, f0 = 14000., 3., 7.1, 68.58
-    kg = 16*f0/g0
-    cr = 1.6*math.sqrt(mr*kg)
-    dt = dx/v
-    n = round(span/dx)
-    width = round(2*M_fail/dx)
-    if not math.isclose(width*dx, 2*M_fail):
+    v, mr, ms, f0 = 14000.0, 3.0, 7.1, 68.58
+    kg = 16 * f0 / g0
+    cr = 1.6 * math.sqrt(mr * kg)
+    dt = dx / v
+    n = round(span / dx)
+    width = round(2 * M_fail / dx)
+    if not math.isclose(width * dx, 2 * M_fail):
         raise ValueError("fault must span whole mesh cells")
-    fault = slice((n-width)//2, (n-width)//2+width)
-    state = np.zeros((4,n))  # zr, D_t zr, zs, d_t zs
-    peak = 0.
+    fault = slice((n - width) // 2, (n - width) // 2 + width)
+    state = np.zeros((4, n))  # zr, D_t zr, zs, d_t zs
+    peak = 0.0
 
     def rate(y):
         zr, w, zs, u = y
-        raw = 1 + (kg*(zr-zs) + cr*(w-u if relative_rate else w))/f0
-        force = .05*(np.logaddexp(0.,raw/.05)-np.logaddexp(0.,(raw-chi)/.05))
+        raw = 1 + (kg * (zr - zs) + cr * (w - u if relative_rate else w)) / f0
+        force = 0.05 * (np.logaddexp(0.0, raw / 0.05) - np.logaddexp(0.0, (raw - chi) / 0.05))
         if mode == "stuck":
-            force[fault] = chi / np.maximum(1+(zr[fault]-zs[fault])/g0,.001)**2
+            force[fault] = chi / np.maximum(1 + (zr[fault] - zs[fault]) / g0, 0.001) ** 2
         elif mode == "open":
-            force[fault] = 0.
+            force[fault] = 0.0
         else:
             raise ValueError(mode)
-        df = f0*(force-1)
-        curv = (np.roll(y[::2],1,axis=1)-2*y[::2]+np.roll(y[::2],-1,axis=1))/dx**2
-        curv[0,0] = (zr[1]-2*zr[0])/dx**2
-        curv[0,-1] = 0.
-        bend = (np.roll(curv,1,axis=1)-2*curv+np.roll(curv,-1,axis=1))/dx**2
-        bend[0,0] = (curv[0,1]-2*curv[0,0]+zr[0]/dx**2)/dx**2
-        bend[0,-1] = curv[0,-2]/dx**2
-        rhs = np.array([w, (-df-2.51e4*bend[0])/mr, u,
-                        (df+5e5*curv[1]-5.02e4*bend[1])/ms-9*zs-4.8*u])
-        rhs[2:, :2] = rhs[2:, -2:] = 0.
+        df = f0 * (force - 1)
+        curv = (np.roll(y[::2], 1, axis=1) - 2 * y[::2] + np.roll(y[::2], -1, axis=1)) / dx**2
+        curv[0, 0] = (zr[1] - 2 * zr[0]) / dx**2
+        curv[0, -1] = 0.0
+        bend = (np.roll(curv, 1, axis=1) - 2 * curv + np.roll(curv, -1, axis=1)) / dx**2
+        bend[0, 0] = (curv[0, 1] - 2 * curv[0, 0] + zr[0] / dx**2) / dx**2
+        bend[0, -1] = curv[0, -2] / dx**2
+        rhs = np.array(
+            [
+                w,
+                (-df - 2.51e4 * bend[0]) / mr,
+                u,
+                (df + 5e5 * curv[1] - 5.02e4 * bend[1]) / ms - 9 * zs - 4.8 * u,
+            ]
+        )
+        rhs[2:, :2] = rhs[2:, -2:] = 0.0
         return rhs
 
-    for tick in range(1, math.ceil(stop/dt)+1):
+    for tick in range(1, math.ceil(stop / dt) + 1):
         # Convect the rotor exactly one mesh interval on the characteristic grid.
-        state[:2,1:] = state[:2,:-1]
-        state[:2,0] = 0.
+        state[:2, 1:] = state[:2, :-1]
+        state[:2, 0] = 0.0
         k1 = rate(state)
-        state += dt/2*(k1 + rate(state+dt*k1))
-        excursion = max(abs(state[0]-state[2]))
+        state += dt / 2 * (k1 + rate(state + dt * k1))
+        excursion = float(np.max(np.abs(state[0] - state[2])))
         peak = max(peak, excursion)
         if excursion >= g0:
-            return dict(status="contact", time=tick*dt, peak_gap_mm=1000*peak,
-                        position_m=(np.argmax(abs(state[0]-state[2]))-n//2)*dx)
-    return dict(status="clear at horizon", time=tick*dt, peak_gap_mm=1000*peak,
-                final_gap_mm=1000*excursion)
+            return dict(
+                status="contact",
+                time=tick * dt,
+                peak_gap_mm=1000 * peak,
+                position_m=(np.argmax(abs(state[0] - state[2])) - n // 2) * dx,
+            )
+    return dict(
+        status="clear at horizon", time=tick * dt, peak_gap_mm=1000 * peak, final_gap_mm=1000 * excursion
+    )
 
 
 # ============================================================================
@@ -955,7 +1043,7 @@ def lofstrom_bolus_surge(
     }
 
 
-def distributed_bolus(speed, sled_length, gap, clearance, bilateral, mass=7000.):
+def distributed_bolus(speed, sled_length, gap, clearance, bilateral, mass=7000.0):
     """Convolve the prescribed bounded-gap point-load solution with a uniform sled.
 
     Optimize the width within this family to use the specified clearance. Opposed
@@ -968,46 +1056,63 @@ def distributed_bolus(speed, sled_length, gap, clearance, bilateral, mass=7000.)
     d0 = point["disturb_len_m"]
     f0 = lofstrom_track_bias()
     if d0 == 0:
-        return dict(chi=0., net_force_ratio=1., field_swing=0., ramp_power=0.,
-                    feasible=True, drive_outer=1., drive_inner=0., support_m=0.)
+        return dict(
+            chi=0.0,
+            net_force_ratio=1.0,
+            field_swing=0.0,
+            ramp_power=0.0,
+            feasible=True,
+            drive_outer=1.0,
+            drive_inner=0.0,
+            support_m=0.0,
+        )
     length = sled_length
-    if length >= 3*d0:
-        width = math.sqrt(3*length*d0)
+    if length >= 3 * d0:
+        width = math.sqrt(3 * length * d0)
     else:
-        width = (d0+length+math.sqrt((d0+length)**2-4*length**2/3))/2
-    chi = point["chi_lof"]*d0/max(width,length)
-    ratio = 1+chi
+        width = (d0 + length + math.sqrt((d0 + length) ** 2 - 4 * length**2 / 3)) / 2
+    chi = point["chi_lof"] * d0 / max(width, length)
+    ratio = 1 + chi
     # Relative deflection has sign opposite to the signed force increment.
     center_gap_shift = -math.copysign(clearance, chi)
-    drive_outer = max(0.,ratio)*(1-center_gap_shift/gap)
-    drive_inner = max(0.,-ratio)*(1+center_gap_shift/gap)
+    drive_outer = max(0.0, ratio) * (1 - center_gap_shift / gap)
+    drive_inner = max(0.0, -ratio) * (1 + center_gap_shift / gap)
     # Nominal gap field energy U = f0*g0*abs(F/f0), one energized face at a time.
     # Reversing field takes the active face through zero before the other charges.
-    field_change = abs(chi)*f0*gap
-    ramp_time = min(length,width)/speed
-    return dict(chi=chi, net_force_ratio=ratio, field_swing=field_change,
-                ramp_power=field_change/ramp_time/1000, feasible=bilateral or ratio>=0,
-                drive_outer=drive_outer, drive_inner=drive_inner, support_m=width+length)
+    field_change = abs(chi) * f0 * gap
+    ramp_time = min(length, width) / speed
+    return dict(
+        chi=chi,
+        net_force_ratio=ratio,
+        field_swing=field_change,
+        ramp_power=field_change / ramp_time / 1000,
+        feasible=bilateral or ratio >= 0,
+        drive_outer=drive_outer,
+        drive_inner=drive_inner,
+        support_m=width + length,
+    )
 
 
 def lofstrom_track_bias():
     """Nominal 7.1 kg/m track equilibrated on the rotating Earth at 80 km."""
-    radius = R_EARTH+80_000.
-    return 7.1*(MU_EARTH/radius**2-OMEGA_EARTH**2*radius)
+    radius = R_EARTH + 80_000.0
+    return 7.1 * (MU_EARTH / radius**2 - OMEGA_EARTH**2 * radius)
 
 
 def print_distributed_bolus():
     print("\n7 t distributed sled: signed force, nominal gap energy slew and ramp kW/m")
-    for speed in (4850., 9000., 10500., 11000.):
-        for gap, clearance, bilateral in [(.01,.005,False),(.05,.025,True)]:
-            for length in (10.,50.,150.):
-                b = distributed_bolus(speed,length,gap,clearance,bilateral)
-                print(f"  {speed:g} m/s, g={gap*1000:g} mm, sled={length:g} m:"
-                      f" chi={b['chi']:+.4f}, |dU|={b['field_swing']:.3f} J/m,"
-                      f" ramp={b['ramp_power']:.3f} kW/m, wings+sled={b['support_m']:.1f} m")
-    reversal = distributed_bolus(4850.,10.,.05,.002,True)
+    for speed in (4850.0, 9000.0, 10500.0, 11000.0):
+        for gap, clearance, bilateral in [(0.01, 0.005, False), (0.05, 0.025, True)]:
+            for length in (10.0, 50.0, 150.0):
+                b = distributed_bolus(speed, length, gap, clearance, bilateral)
+                print(
+                    f"  {speed:g} m/s, g={gap * 1000:g} mm, sled={length:g} m:"
+                    f" chi={b['chi']:+.4f}, |dU|={b['field_swing']:.3f} J/m,"
+                    f" ramp={b['ramp_power']:.3f} kW/m, wings+sled={b['support_m']:.1f} m"
+                )
+    reversal = distributed_bolus(4850.0, 10.0, 0.05, 0.002, True)
     assert reversal["net_force_ratio"] < 0 and reversal["drive_inner"] > 0
-    assert not distributed_bolus(4850.,10.,.01,.002,False)["feasible"]
+    assert not distributed_bolus(4850.0, 10.0, 0.01, 0.002, False)["feasible"]
     print(f"  2 mm excursion, bilateral net force/f0={reversal['net_force_ratio']:.4f}")
 
 

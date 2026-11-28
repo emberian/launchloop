@@ -51,7 +51,7 @@ Let $s = g / g_0 = 1 + \eta / g_0$ denote the normalized gap:
 
 ### 2.2 Verified dropout survival table (D14, D6, and 80 km Cruise Track)
 
-Implicit Euler–Bernoulli $EI_r \partial_x^4 \eta$ shifts D-deflector dropout limits by $< 1\,\mu\text{m}$ because the flexural boundary layer $\sqrt{EI_r / (m_r v_r^2)} = 6.53\,\text{mm} \ll 0.10\,\text{m}$, matching Eqs. (5a)–(5b) cell-for-cell:
+The “PDE+EI” column below is a local streaming-trajectory IVP followed by one implicit linear bending correction over the first 12 m. The scale $\sqrt{EI_r/(m_r v_r^2)}=6.53$ mm is short compared with the 10 cm pitch. For the displayed cases the integer results agree with the unbent first integral to within one cell. This calculation uses an ideal uncapped inverse-square fault and selectable drive ceiling; the next section applies the field and amplifier limits separately.
 
 | Force ceiling $\chi$ | D14 OPEN $M_{\max}$ (analytical / PDE+EI / $71\,\mu\text{s}$ slew) | D14 STUCK $M_{\max}$ | D6 OPEN $M_{\max}$ (analytical / PDE+EI / $71\,\mu\text{s}$ slew) | D6 STUCK $M_{\max}$ | Feasibility against $I_{\max}$ & $B_{\text{sat}} = 2.0\,\text{T}$ |
 |---:|---:|---:|---:|---:|---|
