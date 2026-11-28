@@ -99,6 +99,23 @@ Each entry is **bits/s/m · bits/s/cell**, with cell pitches $0.1,0.1,1,5$ m res
 
 At the LL's native **10 mm** gap the corresponding attractive densities are 25.86, 7.655, 2.593, 0.7631 and 0 bits/s/m, also the per-cell numbers to this precision. For attraction at Birch's **50 mm** gap they are 6.276, 1.921, 0.6645, 0.1988 and 0 bits/s/m, or 31.38, 9.603, 3.322, 0.994 and 0 bits/s/cell. The repulsive rates for the braced D frames come from dynamics of the finite frame; the perfectly rigid calculation gives zero. High-$k$ predictions depend on extrapolating the beam model to those wavelengths.
 
+### Finite winding aperture on the actual ZOH control cells
+
+A persistent winding that averages flux over a cell changes the **autonomous** plant. For the uniform boxcar and reciprocal force distribution in the [ZOH implementation](../src/distributed_control.py), put $S=\operatorname{sinc}(ka/2)=\sin(ka/2)/(ka/2)$. With linkage perturbation $L\delta i+abS\eta=0$ and force $bS\delta i$, the fixed-flux slope is
+
+$$h_{\rm cell}(k)=h_0-\frac{a b^2}{L}S^2=h_0[1-(1-\ell)S^2].$$
+
+Thus even a perfectly persistent cell cancels only its *mean* gap perturbation. At $\ell=0$, $h_{\rm cell}(k)=h_0(ka)^2/12+O(k^4)$ near zero. This can exceed a bending stiffness proportional to $k^4$. The continuum local-flux limit and the finite-cell implementation give measurably different information floors.
+
+The following are **bits/s/cell** for the native control geometries and sample periods $\Delta t=a/|v_r|$. D14 and D6 now use the rigid tube from the control design, LL uses its 10 mm attractive gap and ORS a 50 mm attractive comparison. Repulsion always has a 50 mm gap. Unpinned means constant bias current, while the persistent cases set $R_c=0$ and choose $L$ for the indicated leakage. The open-circuit repulsive comparison uses the specified independent negative slope. We integrate the fixed-linkage mechanical poles on the single resolved band, checking against the eigenvalues of the actual ZOH matrix including the winding state. Adding aliased mechanical sidebands changes the discretization.
+
+| Control cell | Unpinned | Flux 0.206 | Flux 0.05 | Flux 0.01 | Flux 0 | Repulsive |
+|---|---:|---:|---:|---:|---:|---:|
+| D14, 0.1 m | 1,615 | 508.5 | 183.4 | 60.6 | 6.52 | 0 |
+| D6, 0.1 m | 3,050 | 974.7 | 359.9 | 125.6 | 23.2 | 0 |
+| LL, 1 m | 25.86 | 7.925 | 2.830 | 0.944 | 0.136 | 0.00975 |
+| ORS, 5 m | 31.38 | 10.82 | 4.498 | 2.048 | 1.049 | 0.0373 |
+
 ### Comparison with wire traffic
 
-[The distributed controller](03-distributed-control.md) serializes 75.6 Mb/s per D lane per direction, 7.56 Mb/s per cruise link and 0.97 Mb/s per ORS ring direction. Even unpinned D14 needs only 4.59 kb/s of ideal unstable-mode information per cell, about 1/16,500 of the D wire rate. Native unpinned LL needs 25.86 bits/s/cell against 7.56 million. Repulsive Birch needs 0.0373 bits/s/cell for its **joint** vertical plant against 970,000 bits/s on each directional link. At 1% leakage the D floor falls about 32-fold. Changing from 1 mm attraction to 50 mm repulsion cuts the LL vertical-channel floor from 156.23 to 0.00975 bits/s/m, about 16,000-fold. These ratios compare two budgets with different jobs. The wire carries fixed-size timestamped observations and commands on every deadline, including during quiet periods. The entropy integral charges only for expanding uncertainty. It cannot set a safe packet interval, supply reaction momentum, or deliver sled pulse power.
+[The distributed controller](03-distributed-control.md) serializes 75.6 Mb/s per D lane per direction, 7.56 Mb/s per cruise link and 0.97 Mb/s per ORS ring direction. The unpinned D14 control tube needs 1.62 kb/s of ideal unstable-mode information per cell, about 1/46,800 of the D wire rate. The braced ribbon comparison gives 4.59 kb/s per cell. Native unpinned LL needs 25.86 bits/s/cell against 7.56 million. Repulsive Birch needs 0.0373 bits/s/cell for its **joint** vertical plant against 970,000 bits/s on each directional link. At 1% leakage the D floor falls about 32-fold. Changing from 1 mm attraction to 50 mm repulsion cuts the LL vertical-channel floor from 156.23 to 0.00975 bits/s/m, about 16,000-fold. These ratios compare two budgets with different jobs. The wire carries fixed-size timestamped observations and commands on every deadline, including during quiet periods. The entropy integral charges only for expanding uncertainty. It cannot set a safe packet interval, supply reaction momentum, or deliver sled pulse power.
