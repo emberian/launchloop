@@ -1,0 +1,7 @@
+name = "launchloop"
+version = "0.1.0"
+defaultTargets = ["LaunchLoop"]
+
+[[lean_lib]]
+name = "LaunchLoop"
+globs = ["LaunchLoop"]
