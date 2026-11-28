@@ -11,7 +11,7 @@ Let $b=c_{\rm lab}(k)$, $h=c_{\rm rot}(k)$ be nonnegative real, even viscous coe
 $$m(d^2+\Omega^2)+(b+h)d-ibq=0,\qquad
 s_\pm=-iq-D\pm\sqrt{D^2-\Omega^2+i b q/m},\quad D=(b+h)/(2m).$$
 
-A fixed stator loop sampling local flux measures an Eulerian gap rate. A stationary sheath's Kelvin–Voigt term measures its own strain rate and generally carries powers of $k$. Gas friction needs a specified traction law: drag on an individual parcel moving transversely through gas can sample its material velocity, whereas normal motion of a translating sloped surface relative to stationary gas can sample $D_t z-v_r z_x=z_t$ at first order. The location of the heat sink alone does not determine $b$ versus $h$.
+A fixed stator loop sampling local flux measures an Eulerian gap rate. A stationary sheath's Kelvin–Voigt term measures its own strain rate and generally carries powers of $k$. For gas friction the traction law determines which velocity enters. Drag on an individual parcel can sample its material velocity. Normal motion of a sloped surface translating through stationary gas can sample $D_t z-v_r z_x=z_t$ at first order. The location of the heat sink alone does not determine $b$ versus $h$.
 
 For small losses the two real parts, ordered from largest to smallest, are $-D\pm b|q|/(2m\Omega)+O((b+h)^2)$ at fixed $k$. For $q>\Omega$, the slow wave has $\omega=q-\Omega>0$ and intrinsic frequency $-\Omega$. Its canonical lab energy has the sign of $\omega(\omega-q)$. A lab dashpot removes lab energy while the amplitude of this negative-energy wave increases. A material dashpot removes positive kinetic-plus-elastic energy in the stream frame. On a rigid, uniform guide both statements follow by multiplying the equation by the respective velocity and integrating over a period.
 
@@ -19,7 +19,7 @@ For $D>0$, use $(\Re\sqrt{X+iY})^2=(\sqrt{X^2+Y^2}+X)/2$. Comparing this with $D
 
 $$\max\Re s<0\quad\Longleftrightarrow\quad b|v_r k| < (b+h)\Omega(k).$$
 
-Equality gives a neutral pole. With $b=h=0$ both poles are neutral. Strict decay of every Fourier mode requires the strict test at every $k$; this is a modal result. For constant $b>0,h$, the required ratio is $h/b>G-1$, where minimizing $\Omega^2/k^2=K/(m k^2)+T_r/m+B_r k^2/m$ gives
+Equality gives a neutral pole. With $b=h=0$ both poles are neutral. Strict modal decay requires the inequality at every $k$. For constant $b>0,h$, the required ratio is $h/b>G-1$, where minimizing $\Omega^2/k^2=K/(m k^2)+T_r/m+B_r k^2/m$ gives
 
 $$k_*=(K/B_r)^{1/4},\qquad G=\frac{|v_r|\sqrt m}{\sqrt{T_r+2\sqrt{K B_r}}}.$$
 
@@ -52,14 +52,14 @@ An explicit sufficient finite-bandwidth example on that same D6 plant is $nH^2/R
 
 ### A freely moving sheath changes the theorem
 
-Let $j$ enumerate streams, $v_j=v_r$ or $\pm v_r$, and define $M=m_s+\sum m_j$, $P=\sum m_j v_j$, $Q=\sum m_j v_j^2$, $T=T_s+\sum T_j$. With a positive finite gap stiffness and bounded, regular internal dissipative coefficients, a long common wave has $z_j=z_s[1+O(k)]$ for $s=O(k)$. This follows from the nonzero static gap stiffness in each rotor equation. It also covers a loop measuring $D_j z_r-\partial_t z_s$: its extra shear-tilt term is $O(k)$. Summing transverse equations cancels *all* mutual forces. On dividing by $k^2 z_s$ one obtains
+Let $j$ enumerate streams, $v_j=v_r$ or $\pm v_r$, and define $M=m_s+\sum m_j$, $P=\sum m_j v_j$, $Q=\sum m_j v_j^2$, $T=T_s+\sum T_j$. With a positive finite gap stiffness and bounded, regular internal dissipative coefficients, a long common wave has $z_j=z_s[1+O(k)]$ for $s=O(k)$. This follows from the nonzero static gap stiffness in each rotor equation. A loop measuring $D_j z_r-\partial_t z_s$ adds an $O(k)$ tilt term and gives the same leading balance. Summing transverse equations cancels *all* mutual forces. On dividing by $k^2 z_s$ one obtains
 
 $$M(s/k)^2+2iP(s/k)+T-Q=O(k),\qquad
 s=-i(P/M)k\pm |k|\sqrt{(Q-P^2/M-T)/M}+O(k^2).$$
 
-Consequently no choice of finite passive **internal** losses stabilizes all sufficiently long waves if $T<T_{\rm crit}=Q-P^2/M$. For the LL cruise track this threshold is $413.35\,{\rm MN}$ against $0.50\,{\rm MN}$. For the balanced ORS it is $2m_r v_r^2\simeq1.28\,{\rm TN}$ against zero. Strain-rate losses vanish still faster. This proves instability on an interval adjoining zero; the finite-$k$ band edges require the dispersion equation.
+Consequently no choice of finite passive **internal** losses stabilizes all sufficiently long waves if $T<T_{\rm crit}=Q-P^2/M$. For the LL cruise track this threshold is $413.35\,{\rm MN}$ against $0.50\,{\rm MN}$. For the balanced ORS it is $2m_r v_r^2\simeq1.28\,{\rm TN}$ against zero. Strain-rate losses vanish still faster. This proves instability on an interval adjoining zero. Locating the finite-$k$ band edges requires the dispersion equation.
 
-The static coefficient $T-Q$ alone cannot prove this single-stream result: gyroscopic transport can give two real wave speeds for $T_{\rm crit}<T<Q$. There is a separate case if gas or a dashpot transfers momentum to an **external stationary bath** with finite nonzero common-translation coefficient $C$. On the slow branch $s=O(k^2)$ the summed equation becomes $Cs+(T-Q)k^2=o(k^2)$, giving growth for $T<Q$. Foundation stiffness, extra axial tension, or external reaction control changes the conclusion. At the stated tensions and without external stiffness, damping the gap cannot replace the long-wave reaction in [the distributed design](03-distributed-control.md).
+For the single stream, gyroscopic transport allows two real wave speeds for $T_{\rm crit}<T<Q$ even though the static coefficient $T-Q$ is negative. A test based solely on static energy would misclassify this interval. There is a separate case if gas or a dashpot transfers momentum to an **external stationary bath** with finite nonzero common-translation coefficient $C$. On the slow branch $s=O(k^2)$ the summed equation becomes $Cs+(T-Q)k^2=o(k^2)$, giving growth for $T<Q$. Foundation stiffness, extra axial tension, or external reaction control changes the conclusion. At the stated tensions and without external stiffness, damping the gap cannot replace the long-wave reaction in [the distributed design](03-distributed-control.md).
 
 ## 2. Information crossing a feedback cut
 
@@ -70,7 +70,7 @@ Modes $k_n=2\pi n/L$ are spaced by $2\pi/L$. For a real field each $k>0$ and $-k
 $$\mathcal I_{\min}=\frac1{\pi\ln2}\int_0^\infty\sum_j(\Re s_j(k))_+\,dk,\qquad
 I_{\rm cell}=\frac{a}{\pi\Delta t}\int_0^{\pi/a}\sum_j(\log_2|\lambda_j(k)|)_+\,dk.$$
 
-Input hold and delay affect stabilizability; the hold does not change the open autonomous eigenvalues. The second integral uses a spectral cell discretization with one resolved spatial band and local distributed bias physics. A coil averaging the *bias* flux over a finite footprint, subcell aliases, a resistive short or a powered current loop defines a different plant. Sensor noise, finite delay, uniform drift at zero frequency, fault identification and current/voltage authority are outside this pole-volume count.
+Input hold and delay affect controllability. The autonomous eigenvalues depend only on the free evolution during the hold. The second integral uses a spectral cell discretization with one resolved spatial band and local distributed bias physics. A coil averaging the *bias* flux over a finite footprint, subcell aliases, a resistive short or a powered current loop defines a different plant. Sensor noise, finite delay, uniform drift at zero frequency, fault identification and current/voltage authority are outside this pole-volume count.
 
 For a rigid rotor at $T_r=0$, $h=\alpha_{\rm eff}>0$, write $k_c=(h/B_r)^{1/4}$ and $\gamma=\sqrt{h/m_r}$. Advection shifts only frequency. Substitution $u=(k/k_c)^4$ in the unstable band gives
 
@@ -81,7 +81,7 @@ where the incomplete beta argument uses $\pi/(a k_c)$. Attenuating the slope by 
 
 ### Coupled spectra and results
 
-The calculations below use the [mechanical parameters of the dispersion model](../src/dispersion.py). D14 has the 1985 ribbon, D6 the 2009 tube. Both have a movable $3{,}000$ kg/m frame braced by $10^9$ N/m². Cruise and ORS have free sheaths, ORS with both rings acting on the same sheath. All four have $T_r=0$. There is no trim command, added damper or background electrical loss in this comparison. The electrical termination matters:
+The calculations below use the [mechanical parameters of the dispersion model](../src/dispersion.py). D14 has the 1985 ribbon, D6 the 2009 tube. Both have a movable $3{,}000$ kg/m frame braced by $10^9$ N/m². Cruise and ORS have free sheaths, ORS with both rings acting on the same sheath. All four have $T_r=0$. There is no trim command, added damper or background electrical loss in this comparison. The electrical boundary conditions enter through the incremental force law.
 
 - Fixed bias current gives slope $h=2 f_0/g_0$. At $R_c=V=0$, $\delta\lambda=L_0\delta I+I_0L'_0\eta$ is conserved. Eliminating current at fixed flux gives $h=(2f_0/g_0)L_{\rm leak}/L_0$ exactly. Allowing an independent initial flux perturbation adds a zero pole per winding and an offset force. Multiplying an already reduced slope by a second Lenz transfer function would count the same winding twice.
 - For repulsion use $h=-f_0/(0.05\,{\rm m})$. In both cases each stream and the sheath receive equal and opposite incremental forces $\pm h(z_j-z_s)$. With $\ell=0$, attractive flux pinning cancels the gap slope altogether. Free rotor and sheath modes decouple and the rate vanishes, including on the free spans. Clearance and neutral modes still require attention. Repulsion instead *locks* the longest waves and leaves a positive free-span rate.
@@ -97,7 +97,7 @@ Each entry is **bits/s/m · bits/s/cell**, with cell pitches $0.1,0.1,1,5$ m res
 | LL 80 km | 156.23 · 156.23 | 45.32 · 45.32 | 15.14 · 15.14 | 4.402 · 4.402 | 0 · 0 | 0.00975 · 0.00975 |
 | Birch 300 km | 117.55 · 495.51 | 36.02 · 180.09 | 12.47 · 62.35 | 3.733 · 18.67 | 0 · 0 | 0.00745 · 0.0373 |
 
-At the LL's native **10 mm** gap the corresponding attractive densities are 25.86, 7.655, 2.593, 0.7631 and 0 bits/s/m, also the per-cell numbers to this precision. For attraction at Birch's **50 mm** gap they are 6.276, 1.921, 0.6645, 0.1988 and 0 bits/s/m, or 31.38, 9.603, 3.322, 0.994 and 0 bits/s/cell. The repulsive rates for the braced D frames come from dynamics of the finite frame; the perfectly rigid calculation gives zero. High-$k$ predictions depend on extrapolating the beam model to those wavelengths.
+At the LL's native **10 mm** gap the corresponding attractive densities are 25.86, 7.655, 2.593, 0.7631 and 0 bits/s/m, also the per-cell numbers to this precision. For attraction at Birch's **50 mm** gap they are 6.276, 1.921, 0.6645, 0.1988 and 0 bits/s/m, or 31.38, 9.603, 3.322, 0.994 and 0 bits/s/cell. The repulsive rates for the braced D frames come from dynamics of the finite frame. The perfectly rigid calculation gives zero. High-$k$ predictions depend on extrapolating the beam model to those wavelengths.
 
 ### Finite winding aperture on the actual ZOH control cells
 
