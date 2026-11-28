@@ -1275,7 +1275,12 @@ def main() -> None:
             m_open_0, pk_o0 = max_survivable_cells_pde(pl, chi, "open", tau_slew=0.0)
             m_open_slew, pk_os = max_survivable_cells_pde(pl, chi, "open", tau_slew=71.4e-6)
             m_stuck_0, pk_s0 = max_survivable_cells_pde(pl, chi, "stuck", tau_slew=0.0)
-            note = " <= FEASIBLE" if chi <= pl.chi_eff + 0.05 else " (exceeds I_max/B_sat)"
+            if chi > pl.chi_sat:
+                note = " (exceeds nominal-gap saturation field)"
+            elif chi > pl.chi_amp:
+                note = " (requires more trim current)"
+            else:
+                note = " (within nominal-gap limits)"
             print(
                 f"  chi={chi:3.1f}: OPEN analytical M={an_open['M_int']:2d} ({an_open['M_cont']:.2f}, sep={an_open['eta_sep_mm']:.2f} mm), "
                 f"PDE+EI M={m_open_0:2d} (tau_slew=71us -> M={m_open_slew:2d}) | "
