@@ -1,6 +1,6 @@
-# Nonlinear $1/g^2$ Reluctance Dynamics, Contiguous Coil Dropouts, and Sled Bolus Transit
+# Nonlinear suspension capture, contiguous faults and sled transit
 
-This document extends the linearised analysis of [`docs/02-linearised-equations.md`](02-linearised-equations.md) and [`docs/03-distributed-control.md`](03-distributed-control.md) to the full **nonlinear $1/g^2$ reluctance law**, **coenergy-consistent RL motional back-EMF**, **H-bridge voltage and ferromagnetic $2.0\,\text{T}$ saturation**, **contiguous failed-coil survival envelopes ($M_{\max}$)**, and **hypervelocity $7\,\text{t}$ vehicle+sled bolus passage** across $V_p \in [0, 11.0]\,\text{km/s}$. Every analytical theorem and numerical table below is verified in [`src/nonlinear_sim.py`](../src/nonlinear_sim.py).
+The capture basin, contiguous dead length and sled pulse depend on suspension physics, clearance, alloy or superconducting stress limit, and amplifier headroom. This chapter compares the original attractive winding with persistent-flux and repulsive guideways on D14, D6 and the cruise track. The [nonlinear solver](../src/nonlinear_sim.py) reports the assumptions and runs underlying the tables. The long-wave reaction problem is treated separately in [the frame and information analysis](06-frame-dissipation-and-info-floor.md).
 
 ---
 
@@ -61,7 +61,38 @@ Implicit Euler–Bernoulli $EI_r \partial_x^4 \eta$ shifts D-deflector dropout l
 | **$3.0$** | **$24$** ($2.40\,\text{m}$) / **$24$** / **$21$** | **$17$** ($1.7\,\text{m}$) | $16$ / $16$ / $13$ | $11$ | **Feasible on D14**; blocked by iron sat on D6 |
 | **$4.0$** | $30$ ($3.00\,\text{m}$) / $30$ / $27$ | $13$ ($1.3\,\text{m}$) | $20$ / $19$ / $16$ | $8$ | Exceeds $2.0\,\text{T}$ saturation on both $0.10\,\text{m}$ poles |
 
-### 2.3 Cruise faults on the 10 mm attractive track
+### 2.3 D14 and D6 under alternative suspension laws
+
+Use $x=\eta/g_0$ positive in the direction of centrifugal drift, so the **attractive** face sits at $x=-1$ and the **repulsive** face at $x=+1$. With $\theta=t\sqrt{a_0/g_0}$ the local parcel equation is $x''=1-F(x)/f_0$. The following are separate, specified suspensions on the same radii and 10 cm pitch:
+
+- For unpinned attraction retain the voltage-mode winding in §1, with $F/f_0=\min[\chi_{\rm sat},(I/I_0)^2/(1+x)^2]$. At actual baseline current limits $\chi_{\rm amp}$ is 1.3061 on D14 and 1.2599 on D6. The illustrative $\chi=1.3$ table above uses ideal, uncapped inverse-square fault forces; it does not give the exact baseline integer limits.
+- For a persistent attractive bias winding, $R_c=0$, $V_c=0$ and $L(g)I(g)=L(g_0)I_0$. Thus $I/I_0=(1+x)/(1+\ell x)$ and $F_b/f_0=(1+\ell x)^{-2}$, with $\ell=L_{\rm leak}/L(g_0)$. The destabilizing slope falls by $\ell$. Changing the persistent bias current by feedback would violate this invariant. Instead an independent trim applies inward force $b_{\rm cur}i_t$.
+- For repulsion choose $g_0=50$ mm and $F_b/f_0=1/(1-x)$. The force rises toward the repulsive face. Both alternative designs use the same illustrative trim limits as the corresponding historical D winding: $L_t=0.24$ mH, $R_t=0.040\,\Omega$, $b_{\rm cur}=400/600$ N/(m A), $|i_t|\le30/40$ A and a 600 V bridge (D14/D6). Define $A=b_{\rm cur}I_{\max}/f_0$. The requested net inward force is clipped to $[0,\chi_{\rm sat} f_0]$ with $\chi_{\rm sat}=(B_{\rm sat}/B_0)^2=3.79/1.62$ on a 0.10 m footprint. This is a phenomenological field/force ceiling. For a superconducting guide it specifies the chosen equivalent magnetic stress, independent of whether an iron return yoke is used. The finite trim model uses the nominal motional EMF $-a b_{\rm cur}\dot\eta$, current protection and a 40 krad/s current servo. Magnetic saturation across the full stroke would require a measured nonlinear flux map.
+
+**Rest capture and contiguous faults.** OPEN in the comparison means complete loss of force, including destruction or removal of the persistent bias. STUCK means fixed maximum drive, with the bias still present. At the exit the parcel encounters a healthy cell at nominal bias and zero trim. Optimal instantaneous control and the specified voltage-limited controller answer different questions. For the former let $F_\pm$ be the minimum/maximum available inward force (subscripts $-$/$+$ respectively), and put $U_\pm(x)=\int_0^x(F_\pm/f_0-1)\,dx$. For attraction the zero-speed bounds occur at a wall or the loss of inward/outward control authority. For repulsion, an initial position can also throw the parcel into the *opposite* wall; evaluate $U_-(x)=U_-(-1)$ on the right or $U_+(x)=U_+(1)$ on the left. This gives the rest interval $(x_L,x_R)$.
+
+A ballistic OPEN exit has $x_1=L^2/(2R_Dg_0)$ and kinetic energy $x_1$ in units $m_ra_0g_0$. The marginal downstream turn satisfies $x_1+U_+(x_1)=U_+(x_R)$. A STUCK trajectory starts on $x'^2/2=-U_+(x_1)$ and the marginal opposite-braking condition is $U_-(x_1)-U_+(x_1)=U_-(x_L)$. Integrating $dx/|x'|$ gives its transit time. A bounded stuck orbit that returns to nominal displacement and velocity can be held for any number of cells with suitably timed recovery. Rest bounds and lengths are strict at a wall or separatrix.
+
+| Section and physics | Ideal rest interval (mm) | Finite-drive rest offsets (mm) | OPEN cells, ideal / finite | STUCK cells, ideal / finite |
+|---|---:|---:|---:|---:|
+| D14, unpinned 1 mm | (−1, +0.143) | −0.560, +0.127 | 6 / 5 | 49 / 45 |
+| D14, pinned 1 mm, $\ell=0.206$ | (−0.573, +0.889) | −0.541, +0.838 | 16 / 15 | 37 / 36 |
+| D14, pinned 1 mm, $\ell=0.05$ | (−1, +1) | −1.000, +1.000 rounded | 22 / 22 | 62 / 60 |
+| D14, repulsive 50 mm | (−50, +40.56) | −49.99, +40.56 | 283 / 282 | unbounded* |
+| D6, unpinned 1 mm | (−1, +0.122) | −0.532, +0.103 | 3 / 3 | 42 / 31 |
+| D6, pinned 1 mm, $\ell=0.206$ | (−0.504, +0.732) | −0.462, +0.670 | 9 / 8 | 25 / 23 |
+| D6, pinned 1 mm, $\ell=0.05$ | (−1, +1) | −0.999, +1.000 rounded | 13 / 13 | 43 / 41 |
+| D6, repulsive 50 mm | (−50, +50) | −49.99, +49.99 | 151 / 151 | unbounded* |
+
+The finite-drive columns integrate the fault and recovery intervals separately. For the two alternative suspensions the recovery requests $F/f_0=1+x+2x'$ and is counted when both normalized displacement and speed are below $10^{-3}$ at $\theta=38$ with no wall event. The unpinned winding retains its §1 controller and 5 ms, 10 µm terminal displacement test. Printed rest limits are approached from inside; an initial point on a wall is contact. These parcel results condition on the local gap law, entry state, stress cap and trim winding. They omit intercell beam coupling and the extra sensor, voltage and communication delay of a particular implementation.
+
+*For these two repulsive designs $U_+(-1)>0$, so a full-drive trajectory turns before the inner stop and returns to its initial state on each cycle. Switching off trim at any phase leaves passive energy at most $A|x|\le A<\min(U_b(-1),U_b(1))$, where $U_b$ uses the bias alone. Thus passive reentry remains clear at every phase. The finite servo also settles the 10-, 100- and 300-cell examples. The all-length statement is a clearance result for this conservative stuck law.*
+
+**How much time does the 50 mm gap buy with no active control?** From nominal rest, a *completely field-free* D6 reaches its stop at $\sqrt{2R_Dg_0}=24.495$ m, **1.750 ms** or 244 whole cells without impact. D14 gives 37.417 m and 2.673 ms. Passive reentry requires more margin. For these caps the nearer energy barrier in the restored repulsive guide is $U_b(-1)=1-\ln2$; at a ballistic exit in the uncapped region the total energy is $-\ln(1-x_1)$. The strict bound $x_1<1-2/e$ permits **12.591 m (125 cells)** on D6 or **19.234 m (192 cells)** on D14, after which the undamped guide supports a bounded oscillation. Friction that dissipates parcel energy can settle it. Coasting to the last fraction of a millimeter leaves too much transverse velocity for passive recovery.
+
+An electrical outage can instead leave the bias rail intact. At precisely nominal entry the ideal trajectory then remains at equilibrium indefinitely in all three laws. A **+100 µm** entry error with zero transverse speed makes the distinction measurable. With trim off throughout, unpinned D14/D6 remain clear for **92/60** cells, pinned $\ell=0.206$ for **180/118**, and pinned $\ell=0.05$ for **357/233**. The corresponding repulsive orbit stays clear indefinitely. These are wall-free passage counts for the specified perturbation.
+
+### 2.4 Cruise faults on the 10 mm attractive track
 
 The fault occupies $M$ adjacent 2 m cells on the 1.6 km local model of the 80 km-altitude track. The steady equations use $m_r v_r^2 \partial_x^2 z_r+B_r\partial_x^4 z_r=-\delta f$ and $-T_s\partial_x^2 z_s+B_s\partial_x^4 z_s+9m_s z_s=\delta f$. Healthy cells smoothly limit $f_0+K\eta+C_r v_r z_r'$ to $[0,\chi f_0]$, with $K=16 f_0/g_0$, $C_r=1.6\sqrt{m_rK}$ and $T_s=500$ kN. Failed cells have force $u f_0$ for OPEN or $u f_0/(1+\eta/g_0)^2$ for STUCK. Here $\chi$ limits **current squared at nominal gap** in a stuck cell. The fault law extrapolates unsaturated reluctance up to contact. An independent field ceiling or current trip would change it.
 
@@ -100,4 +131,24 @@ In Lofstrom's Launch Loop (`AIAA-85-1368` §18, Eqs. 58–66), the vehicle+sled 
 | **$10{,}500.0\,\text{m/s}$** | $-63.56\,\text{kN}$ | **$+38.83$** | $23.1\,\text{m}$ | **$26.93\,\text{J/m}$** | **$23.8\,\text{kVA/m}$** | $40.1\,\text{N}$ | **Nominal $10.5\,\text{km/s}$ release:** $39.8\times$ normal force over $1.10\,\text{ms}$ rise |
 | **$11{,}000.0\,\text{m/s}$** | $-75.72\,\text{kN}$ | **$+76.13$** | $14.3\,\text{m}$ | **$52.15\,\text{J/m}$** | **$79.4\,\text{kVA/m}$** | $68.8\,\text{N}$ | **High-energy $11\,\text{km/s}$ release:** **$2\times$ Lofstrom's $25\,\text{J/m}$ capacitor surge!** |
 
-*Bottom line:* Including the $2\,\text{t}$ magnet sled on an equatorial track makes Cerenkov wave drag negligible ($\le 69\,\text{N}$ vs. $210\,\text{kN}$ propulsion thrust), but pushes sub-orbital unloading to $77\%$ of the unipolar free-fall limit at $4.85\,\text{km/s}$ and **doubles** the $11\,\text{km/s}$ super-orbital field-energy surge to **$52.2\,\text{J/m}$** ($79.4\,\text{kVA/m}$)—reinforcing why the last $500\,\text{km}$ of launch track is dominated by DC-link pulse-capacitor mass and requires either long ($\ge 50\,\text{m}$) sleds, Lofstrom's cock-and-release mechanical counterweights, or inductive wave-propagation recovery.
+### 3.1 A finite sled on a 50 mm bilateral, repulsive guide
+
+A single repelling face is unilateral. Here two opposed faces can furnish either sign of net vertical force. With $y$ positive toward the outer face, take $F/f_0=A_+/(1-y/g_0)-A_-/(1+y/g_0)$, $A_\pm\ge0$. At bias $A_+=1,A_-=0$ the force increases as the rotor approaches the outer wall, giving a restoring incremental stiffness. For any required signed ratio $r=1+\chi$, energizing the appropriate face with $A_+=(1-y/g_0)\max(r,0)$ and $A_-=(1+y/g_0)\max(-r,0)$ realizes that ratio within clearance. This sizing run prescribes force. It does not assume the historical bridge can deliver those field amplitudes.
+
+For a point load let $D_0$ be the two-wing support length from Eq. (65) at the allowed excursion $\delta$, and $\chi_0$ its force increment. A point solution of width $D$ has constant increment $\chi_0D_0/D$ inside the wings and gap magnitude $(\delta D/D_0)(1-2|\xi|/D)_+^2$. The linear transverse momentum equations allow both prescribed fields to be convolved with a normalized rectangular sled load of length $l$ at the same speed. This preserves the total force impulse. Writing $r_l=l/D$, the peak gap after convolution is $(\delta D/D_0)H(r_l)$, with $H(r_l)=1-r_l+r_l^2/3$ for $r_l\le1$ and $1/(3r_l)$ otherwise. Solve $D H(l/D)=D_0$ to use the available gap. The peak command becomes $\chi=\chi_0D_0/\max(D,l)$ over a total support $D+l$. Its linear ramp lasts $\min(D,l)/V_p$. These are bounded-gap moving-load solutions with transverse inertia and prescribed magnetic forces; the tension/bending wake is the separate spectral calculation above.
+
+For power comparison the following table uses the same **nominal-gap Maxwell stress estimate** for both designs. A switched face stores approximately $g_0 |F|$ per meter of uniform airgap at nominal clearance. The gross field-energy change along the ramp is $g_0 f_0|\chi|$ per meter, including discharge and recharge if the active face changes. Dividing by the actual ramp time gives the tabulated kW/m. The point-load table above uses the half-wing passage time for its burst estimate. Absolute winding energy, fringing, local gap changes, conversion losses and regeneration need a magnetic circuit and converter model. An inverse-gap force law alone does not specify wall-plug power.
+
+| Speed | Gap / permitted excursion | Sled length | Signed $\chi$ | Field-energy change (J/m) | Ramp rate (kW/m) |
+|---|---|---:|---:|---:|---:|
+| 4.85 km/s | 10 / 5 mm, attractive | 10 m | −0.744 | 0.503 | 0.244 |
+| 4.85 km/s | 50 / 25 mm, bilateral | 10 m | −0.153 | 0.518 | 0.251 |
+| 10.5 km/s | 10 / 5 mm, attractive | 10 m | +27.98 | 18.92 | 19.87 |
+| 10.5 km/s | 50 / 25 mm, bilateral | 10 m | +7.16 | 24.21 | 25.42 |
+| 10.5 km/s | 50 / 25 mm, bilateral | 50 m | +5.60 | 18.92 | 3.97 |
+| 11 km/s | 10 / 5 mm, attractive | 10 m | +47.62 | 32.20 | 35.42 |
+| 11 km/s | 50 / 25 mm, bilateral | 10 m | +13.42 | 45.37 | 49.91 |
+| 11 km/s | 50 / 25 mm, bilateral | 50 m | +9.52 | 32.20 | 7.08 |
+| 11 km/s | 50 / 25 mm, bilateral | 150 m | +6.05 | 20.45 | 1.50 |
+
+All runs use the same equatorial 7 t vehicle plus sled. The usual 5 and 25 mm excursion budgets stay above the historical $\chi=-1$ unloading floor. A 2 mm excursion budget at 4.85 km/s with the same 10 m sled actually demands $F/f_0=-0.772$; the opposite repulsive face supplies it. At 11 km/s the wider guide cuts the force multiplier, but its larger field volume **increases** the nominal energy swing for the same 10 m sled. Spreading the 7 t over 50 m on that guide lowers the estimated ramp power from 49.9 to 7.08 kW/m. These are trades among clearance, load footprint and drive authority, conditional on the selected field limits and pulse shape.
