@@ -1,0 +1,20 @@
+# From `02-carbon-ltu-hn`
+
+Collected 2026-11-27. See the note in README.md on what is reliable here.
+
+### 2. Settling Keith Lofstrom's Launch Loop: Active Stabilization in the 14 km/s Firehose-Unstable Regime
+
+- **What it is:** The first dynamically closed electromechanical PDE simulator and formal control/impossibility analysis of Keith Lofstrom's 1985 orbital Launch Loop—testing whether causal, power-bounded magnetic bearing controllers can stabilize a 2,000 km suspended track lofted by a 14 km/s iron rotor across millimeter airgaps, or proving a physical waterbed/wave-instability obstruction.
+- **Source:** [HN 5797212](https://news.ycombinator.com/item?id=5797212) (`2013-05-31`, in `22-kimi-hn.md` #36).
+- **What research found:** Lofstrom's [1985 AIAA Launch Loop paper](http://launchloop.com/slides/launchloop.pdf) famously avoids space-elevator unobtainium by supporting an evacuated sheath at 80 km altitude via magnetic deflection against an iron rotor moving at 14 km/s, built from ordinary steel and hard-drive magnetics. Why has no aerospace group touched it in forty-one years? Lofstrom's own engineering wiki ([NumericalSimulation](http://launchloop.com/NumericalSimulation), [Stability](http://launchloop.com/Stability), [ShortIntro](http://launchloop.com/ShortIntro)) states the terrifying catch in plain sight:
+  - Passive transverse wave stability of a momentum-carrying cable requires tension $T > \rho_r v_r^2$.
+  - **Lofting the loop against gravity requires the exact opposite inequality, $T < \rho_r v_r^2$!**
+  The entire 2,000 km suspended structure therefore operates permanently inside Paidoussis's **supersonic firehose instability**, coupled to Earnshaw-unstable magnetic bearings across a **few-millimeter gap**, governed by *"eight coupled, fourth-order, nonlinear equations."* Remarkably, our OpenAlex and web searches show **nobody has ever solved or simulated those coupled equations**: the sole code on `launchloop.com/NumericalSimulation` was an early forward-Euler composite point-mass toy that assumed zero rotor-sheath separation (`"no divergence between sheath and rotor at any location"`) and still blew up thermally!
+- **The first hard problem:** Deriving and discretizing the coupled two-beam/string Eulerian–Lagrangian PDE (stationary tensioned sheath + 14 km/s advecting iron tube + nonlinear airgap magnetostatics + eddy-current drag and Joule heating + speed-of-light causal communication bounds on distributed sensor/coil sectors) without numerical dispersion faking either stability or blowup.
+- **What exists to start from:** Lofstrom's 1985 specification and wiki derivations (`TrackTension`, `Radial Control`, `CenterOfMassWave`), Paidoussis's analytical dispersion theory for fluid-conveying pipes and axially moving beams, and locally `obend`'s GPU PDE kernels, `SosLyapunov`/`Flowpipe` machinery, and `spice-smt-bench` coil/driver models.
+- **One week vs. three months:**
+  - *1 week:* Exact linearized dispersion-relation and Bode sensitivity integral analysis of the 8-DOF coupled rotor–sheath–magnet PDE around Lofstrom's nominal 80 km equilibrium, plus a symplectic/energy-tracking 1D+gap GPU wave solver reproducing uncontrolled firehose + Earnshaw growth rates analytically.
+  - *3 months:* Full nonlinear 3D-coupled active control synthesis under realistic coil inductance/voltage ceilings, sensor noise, stratospheric wind shear, 5-ton vehicle sled transits, and single-sector controller dropouts—yielding either **(A)** the first open, independently verifiable stabilizing distributed control law and thermal/power ledger in 41 years, or **(B)** a machine-checked analytical obstruction theorem proving millimeter clearance cannot survive actuator saturation and wave reflection.
+- **Why it is still interesting then:** Either verdict is publishable aerospace physics. If impossible, it kills a 40-year megastructure staple with an exact theorem; if controllable, it establishes a verified mathematical design for \$3/kg non-rocket orbital launch and a general control theory for active momentum-supported structures.
+
+---
