@@ -23,6 +23,7 @@ from scipy.linalg import block_diag, eigvals, expm
 
 
 MU_0 = 4.0e-7 * math.pi
+EPS_0 = 8.8541878128e-12
 SIGMA_SB = 5.670374419e-8
 
 
@@ -454,6 +455,71 @@ def magnetic_diffusion_divider(
     }
 
 
+def hardware_and_field_diagnostics() -> dict[str, float]:
+    """Executable verification of the magnetic-pressure, ripple-voltage, capacitor, and cryo figures in docs/03."""
+    plants = standard_plants()
+    d14, d6, ors = plants["d14"], plants["d6"], plants["ors"]
+
+    # 1. Magnetic pressure B_0 = sqrt(2*mu_0*f_0 / w) and minimum turn radius R_min(B_max):
+    b0_d14_5cm = math.sqrt(2.0 * MU_0 * d14.f_0 / 0.05)
+    b0_d6_5cm = math.sqrt(2.0 * MU_0 * d6.f_0 / 0.05)
+    rmin_2T_5cm = d6.m_r * (d6.velocities[0] ** 2) / (0.05 * (2.0 ** 2) / (2.0 * MU_0))
+    rmin_2p4T_5cm = d6.m_r * (d6.velocities[0] ** 2) / (0.05 * (2.4 ** 2) / (2.0 * MU_0))
+    rmin_10T_5cm = d6.m_r * (d6.velocities[0] ** 2) / (0.05 * (10.0 ** 2) / (2.0 * MU_0))
+
+    # 2. High-speed rotor ripple voltage demand (100 um amplitude at lambda = 0.40 m -> f = 35 kHz):
+    f_rip = 14_000.0 / 0.40
+    w_rip = 2.0 * math.pi * f_rip
+    amp_rip = 100.0e-6
+
+    def ripple_vi(p: SectionPlant) -> tuple[float, float]:
+        # Realize target closed-loop stiffness -(m_r*omega_r^2 + h_gap) on convected ripple (omega + v*k = 0):
+        i_pk = (p.m_r * (p.omega_r ** 2) + p.h_gap) * amp_rip / p.b_cur
+        v_pk = abs((p.R_cell + 1j * w_rip * p.L_cell) * (-i_pk) + 1j * w_rip * p.pitch * p.b_cur * amp_rip)
+        return i_pk, v_pk
+
+    i_d14_rip, v_d14_rip = ripple_vi(d14)
+    i_d6_rip, v_d6_rip = ripple_vi(d6)
+
+    # 3. Packaged THT film capacitor (KEMET C4AQ 40 uF, 400 V, 38.19 g -> 0.0838 J/g) vs intrinsic BOPP film:
+    e_cap_400v = 0.5 * 40.0e-6 * (400.0 ** 2)  # 3.20 J
+    m_cap_g = 38.19
+    usable_10pct = 1.0 - (0.90 ** 2)  # 0.19
+    usable_50pct = 1.0 - (0.50 ** 2)  # 0.75
+    # Integer count per 2 m section for 5 J/m (10 J/section) and 25 J/m (50 J/section) at 10% droop:
+    n_rec_10 = math.ceil(10.0 / (e_cap_400v * usable_10pct))
+    n_raw_10 = math.ceil(50.0 / (e_cap_400v * usable_10pct))
+    pkg_rec_10_g_m = 0.5 * n_rec_10 * m_cap_g
+    pkg_raw_10_g_m = 0.5 * n_raw_10 * m_cap_g
+    # Intrinsic BOPP film (eps_r = 2.2, rho = 900 kg/m^3) at derated 400 V/um working stress:
+    e_bopp_j_g = 0.5 * EPS_0 * 2.2 * ((400.0e6) ** 2) / (900.0 * 1.0e3)
+    bopp_5j_50droop_g_m = 5.0 / (e_bopp_j_g * usable_50pct)
+
+    # 4. Birch ORS cryogenic input power over 2*pi*6678.1 km for 10 W/m cold load at 20% of Carnot COP:
+    circ_ors_m = 2.0 * math.pi * 6_678_137.0
+    q_cold_w_m = 10.0
+    p_cryo_4p5K_gw = circ_ors_m * q_cold_w_m * ((300.0 - 4.5) / (0.20 * 4.5)) * 1.0e-9
+    p_cryo_77K_gw = circ_ors_m * q_cold_w_m * ((300.0 - 77.0) / (0.20 * 77.0)) * 1.0e-9
+
+    return {
+        "b0_d14_5cm_T": b0_d14_5cm,
+        "b0_d6_5cm_T": b0_d6_5cm,
+        "rmin_2T_km": rmin_2T_5cm * 1e-3,
+        "rmin_2p4T_km": rmin_2p4T_5cm * 1e-3,
+        "rmin_10T_m": rmin_10T_5cm,
+        "v_d14_rip_V": v_d14_rip,
+        "i_d6_rip_A": i_d6_rip,
+        "v_d6_rip_V": v_d6_rip,
+        "pkg_rec_10_g_m": pkg_rec_10_g_m,
+        "pkg_raw_10_g_m": pkg_raw_10_g_m,
+        "e_bopp_400Vum_J_g": e_bopp_j_g,
+        "bopp_5j_50droop_g_m": bopp_5j_50droop_g_m,
+        "p_cryo_4p5K_GW": p_cryo_4p5K_gw,
+        "p_cryo_77K_GW": p_cryo_77K_gw,
+        "ors_circumference_km": circ_ors_m * 1e-3,
+    }
+
+
 def verify_all() -> None:
     plants = standard_plants()
 
@@ -497,6 +563,16 @@ def verify_all() -> None:
     for key, pl in plants.items():
         res = predictor_63cell_synthesis(pl, n_cells=63)
         assert res["max_spectral_radius"] < 0.99999, (key, res)
+
+    # 6. Verify field, ripple-voltage, capacitor-droop, and cryogenic diagnostic identities:
+    hw = hardware_and_field_diagnostics()
+    assert abs(hw["b0_d14_5cm_T"] - 1.45298) < 1e-3
+    assert abs(hw["b0_d6_5cm_T"] - 2.21946) < 1e-3
+    assert 470.0 < hw["v_d14_rip_V"] < 485.0
+    assert 820.0 < hw["v_d6_rip_V"] < 835.0
+    assert abs(hw["pkg_rec_10_g_m"] - 324.615) < 1e-2
+    assert abs(hw["pkg_raw_10_g_m"] - 1584.885) < 1e-2
+    assert 135.0 < hw["p_cryo_4p5K_GW"] < 140.0
 
 
 def main() -> None:
@@ -549,6 +625,22 @@ def main() -> None:
     ed_trk = solid_eddy_drag(14_000.0, 2.00, 0.010, 68.58, 4_000_000.0)
     print(f"  D14 semicircles (88.0 km): {ed_d14['p_kw_per_m']:.1f} kW/m | total = {ed_d14['total_mw']:.1f} MW | dT = {ed_d14['dT_pass_k']:.1f} K/pass")
     print(f"  Cruise track (4,000 km):   {ed_trk['p_kw_per_m']*1e3:.1f} W/m | total = {ed_trk['total_mw']:.1f} MW | dT = {ed_trk['dT_pass_k']:.2f} K/pass")
+
+    print("\n=== 6. Magnetic Pressure, Ripple Voltage, Dielectric Storage & Cryogenic Diagnostics ===")
+    hw = hardware_and_field_diagnostics()
+    print(
+        f"  5 cm single-pole B_0: D14={hw['b0_d14_5cm_T']:.3f} T, D6={hw['b0_d6_5cm_T']:.3f} T | "
+        f"R_min(5cm): 2.0T FeSi={hw['rmin_2T_km']:.2f} km, 2.4T FeCo={hw['rmin_2p4T_km']:.2f} km, 10T SC={hw['rmin_10T_m']:.0f} m"
+    )
+    print(
+        f"  100 um, 0.4 m (35 kHz) ripple demand: D14 V_pk={hw['v_d14_rip_V']:.1f} V | "
+        f"D6 I_pk={hw['i_d6_rip_A']:.1f} A, V_pk={hw['v_d6_rip_V']:.1f} V"
+    )
+    print(
+        f"  Bolus capacitor mass: packaged C4AQ (10% droop) = {hw['pkg_rec_10_g_m']:.1f} g/m (5 J/m) to {hw['pkg_raw_10_g_m']:.1f} g/m (25 J/m) | "
+        f"intrinsic BOPP (400 V/um, {hw['e_bopp_400Vum_J_g']:.2f} J/g, 50% droop) = {hw['bopp_5j_50droop_g_m']:.2f} g/m"
+    )
+    print(f"  Birch ORS 10 W/m cold-load cryo plant (20% Carnot): 4.5 K = {hw['p_cryo_4p5K_GW']:.1f} GW | 77 K = {hw['p_cryo_77K_GW']:.2f} GW")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 # Primary-Source Audit
 
-Every outside claim in `README.md`, `START.md`, and `sources/` was checked against primary texts before writing the equations of motion or any controller analysis. This document records what was read in full, what could not be retrieved, and where the secondary summaries in `sources/` diverge from the primary equations.
+Every outside claim in `README.md`, `START.md`, and `sources/` was checked against primary texts before writing the equations of motion or any controller analysis. This document records what was read in full, what could not be retrieved, and where the secondary summaries in `sources/` diverge from the primary equations. *(Adversarially audited against primary texts by **GPT-6.2 Astra** in [`reviews/01-astra-audit-wave1.md`](../reviews/01-astra-audit-wave1.md), which caught Birch Table 8 Note 3's per-ring load factor of 2.)*
 
 ---
 
@@ -125,9 +125,9 @@ Furthermore, Keith Lofstrom's primary historical note on `launchloop.com/Dynamic
 
 > "In May 1983, I met with Ken [Brakke] and Paul [Birch] at the 6th Princeton Space Manufacturing Conference. None of our papers were accepted, but we took over a classroom for a couple of days afterwards to formalize some analysis conventions and do some calculus together. There we explored the 'two stream instability', with Paul becoming convinced that we could never make it work."
 
-### Exact diagnosis of Birch's 1982 error
+### Diagnosis of Birch's 1982 error (our structural & dynamic audit of Eqs. 144–148)
 
-The explanation sketched in `sources/03-carbon-sf.md` is **confirmed and sharpened** by comparing Birch's Eqs. (144)–(148) directly:
+Note that Birch's 1989 paragraph above states only that *"some of the analysis was in error and that additional instabilities exist which must be countered"*—it does not name a specific equation, nor does it claim that an orbital ring cannot be stabilized (rather, that countering those instabilities is a primary design task). Comparing Birch's 1982 Eqs. (144)–(148) directly against continuum mechanics confirms and sharpens the diagnosis sketched in `sources/03-carbon-sf.md`:
 
 1. **Phantom end-cap tension ($T_{\text{tube}} = 2 m_s V_0^2$ vs. $T_{\text{tube}} = 0$)**: In Fig. 24, closing an isolated tube segment with end-caps against which the $\pm V_0$ streams rebound elastically transfers an outward longitudinal force $T = 2 m_s V_0^2$ onto the **tube wall**, placing the stationary casing under enormous mechanical tension. That identity holds for a self-contained capped hydraulic strut whose casing carries the return tension of its own end-reflectors (as in Fig. 1 of Birch 1989), and is the classical static Bourdon-tube / capped-pipe cancellation. **In an Orbital Ring encircling a planet, there are no end-caps.** Immediately after Eq. (146), Birch writes the radial equilibrium of the ring around Earth (Eqs. 147–148):
    $$W = (m_t + 2 m_s) g_r = F = \frac{2 m_s V_0^2}{r}.$$

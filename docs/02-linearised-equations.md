@@ -1,6 +1,6 @@
 # Linearised Equations for Sheath and Rotor in the Lofting Regime
 
-This document derives from first principles the coupled electromechanical partial differential equations governing Keith Lofstrom's Launch Loop and Paul Birch's Orbital Ring in the lofting regime ($T_s + T_r < \rho_r v_r^2$), establishes the exact relationship between static lofting over planetary curvature and dynamic wave instability, corrects the sign and scaling errors in Lofstrom's 1985/2009 characteristic equation, and derives the full dispersion relations implemented in [`src/dispersion.py`](../src/dispersion.py).
+This document derives from first principles the coupled electromechanical partial differential equations governing Keith Lofstrom's Launch Loop and Paul Birch's Orbital Ring in the lofting regime ($T_s + T_r < \rho_r v_r^2$), establishes the exact relationship between static lofting over planetary curvature and dynamic wave instability, corrects the sign and scaling errors in Lofstrom's 1985/2009 characteristic equation, and derives the full dispersion relations implemented in [`src/dispersion.py`](../src/dispersion.py). *(Independent audit and verification of the reciprocal Faraday motional back-EMF sign in Eq. 10c, Birch Table 8 Note 3 per-ring support load, and perturbation energy identity by **GPT-6.2 Astra**; see [`reviews/01-astra-audit-wave1.md`](../reviews/01-astra-audit-wave1.md).)*
 
 ---
 
