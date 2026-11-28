@@ -11,6 +11,8 @@ Let $b=c_{\rm lab}(k)$, $h=c_{\rm rot}(k)$ be nonnegative real, even viscous coe
 $$m(d^2+\Omega^2)+(b+h)d-ibq=0,\qquad
 s_\pm=-iq-D\pm\sqrt{D^2-\Omega^2+i b q/m},\quad D=(b+h)/(2m).$$
 
+A fixed stator loop sampling local flux measures an Eulerian gap rate. A stationary sheath's Kelvin–Voigt term measures its own strain rate and generally carries powers of $k$. Gas friction needs a specified traction law: drag on an individual parcel moving transversely through gas can sample its material velocity, whereas normal motion of a translating sloped surface relative to stationary gas can sample $D_t z-v_r z_x=z_t$ at first order. The location of the heat sink alone does not determine $b$ versus $h$.
+
 For small losses the two real parts, ordered from largest to smallest, are $-D\pm b|q|/(2m\Omega)+O((b+h)^2)$ at fixed $k$. For $q>\Omega$, the slow wave has $\omega=q-\Omega>0$ and intrinsic frequency $-\Omega$. Its canonical lab energy has the sign of $\omega(\omega-q)$. A lab dashpot removes lab energy while the amplitude of this negative-energy wave increases. A material dashpot removes positive kinetic-plus-elastic energy in the stream frame. On a rigid, uniform guide both statements follow by multiplying the equation by the respective velocity and integrating over a period.
 
 For $D>0$, use $(\Re\sqrt{X+iY})^2=(\sqrt{X^2+Y^2}+X)/2$. Comparing this with $D^2$ and squaring positive quantities gives the **exact**, finite-loss condition
@@ -26,6 +28,8 @@ At zero tension this is $|v_r|/(\sqrt 2\,\Omega_0^{1/2}(B_r/m)^{1/4})$. For $K=f
 **Internal loss.** Translating a free beam bodily produces no strain. Kelvin–Voigt bending dissipates $B_r\tau\int|D_t z_{xx}|^2dx$, giving $h=B_r\tau k^4$. In a Timoshenko beam the shear *stress resultant* is proportional to $D_t(z_x-\psi)$, its spatial derivative enters the transverse force and its conjugate moment enters the rotation equation. Neither supplies a uniform transverse drag. A free internal resonator can exchange momentum with a parcel transiently, with a frequency-dependent impedance and a conserved total center of mass.
 
 With $K>0,B_r>0$ the supersonic set is a **bounded interval separated from zero**, if it exists. Its endpoints solve $B_r k^4+(T_r-m v_r^2)k^2+K=0$. Internal bending alone fails wherever $B_r\tau k^4<b(k)(|q|/\Omega-1)$. For bounded continuous $b$, sufficiently large finite $\tau$ beats the maximum of the right hand side divided by $B_r k^4$ on that interval. Thus $b(0)>0$ does **not** imply inevitable failure for every Kelvin–Voigt coefficient. For example, at $k_*$ the D6 tube requires $B_r\tau k_*^4/b>35.40$. Ordinary material loss may be far too small. At $K=0$ the small-$k$ argument changes.
+
+For example, take the D6 tube, $b=1$ N s/m² constant, $B_r=25{,}109$ N m², $K=1.96$ MN/m². Its supersonic interval is $(0.05774,153.03)$ rad/m. Maximizing the required bending relaxation time gives **0.37804 s at 0.07698 rad/m**. A smaller $\tau$ fails on part of this interval, even though it damps the short waves strongly. This threshold is a property of the assumed Kelvin–Voigt model, with no assumed material achieving it.
 
 ### A rotor-carried shorted loop in a DC gradient
 
@@ -43,6 +47,8 @@ $$ m(y^2-\Omega^2)=\frac{nH^2L y^2}{R^2+L^2y^2},\qquad
  |q|=y\left[1+\frac{nH^2R}{b(R^2+L^2y^2)}\right],\quad y>0.$$
 
 The first equation is a quadratic in $y^2$ with exactly one positive solution, $y>\Omega$. At $q=0$ the positive oscillator-plus-inductor energy decays and all poles are strictly stable. The sole positive crossing bounds the stable interval (for large $q$ a root grows as $\sqrt{ibq/m}$). Outside the supersonic band $|q|\le\Omega$ is already safe. Inside its compact closure, a strict constant-resistance design margin persists by continuity for sufficiently small $L/R$. Passive stabilization of the rigid repulsive deflector is therefore possible in this model, subject to linkage, electrical bandwidth, mass and heat rejection.
+
+An explicit sufficient finite-bandwidth example on that same D6 plant is $nH^2/R=40$ N s/m² with $L/R=0.1$ µs and $b=1$ N s/m². A possible crossing needs $y\le |q|\le q_{\max}=v_r k_{\rm high}$ in the supersonic band, so $\Re Z(iy)\ge40/[1+(10^{-7}q_{\max})^2]>35.40$. The marginal equations exclude every crossing. Keeping the same DC impedance and increasing $L/R$ to 2 ms produces an unstable pole at $k_*$. No actual loop dimensions, cryogenic heat budget or flux gradients are inferred from this example.
 
 ### A freely moving sheath changes the theorem
 

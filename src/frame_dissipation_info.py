@@ -9,6 +9,7 @@ import math
 import numpy as np
 from numpy.polynomial import Polynomial
 from scipy.integrate import quad
+from scipy.optimize import minimize_scalar
 from scipy.special import beta
 
 from dispersion import LoopRegime, canonical_regimes
@@ -27,6 +28,45 @@ def rigid_roots(k, r, stiffness, lab, rotor):
 def worst_doppler(r, stiffness):
     k = (stiffness / r.B_r)**0.25
     return k, r.v_r / math.sqrt((r.T_r + 2*math.sqrt(stiffness*r.B_r)) / r.rho_r)
+
+
+def loop_roots(k, r, stiffness, lab, dc_rotor, tau):
+    """Keep the RL damper current as a state, with Z(d)=dc_rotor/(1+tau*d)."""
+    q = r.v_r*k
+    m = r.rho_r
+    omega2 = (stiffness + r.T_r*k*k + r.B_r*k**4)/m
+    mechanical = [m, lab, m*omega2-1j*lab*q]
+    polynomial = np.polyadd(np.polymul([tau,1.], mechanical), [dc_rotor,0.])
+    return np.roots(polynomial)-1j*q
+
+
+def check_deflector_losses(r):
+    stiffness = r.f_0/.05
+    lab = 1.  # Illustrative N s/m²
+    thrust = r.rho_r*r.v_r**2-r.T_r
+    discr = math.sqrt(thrust**2-4*r.B_r*stiffness)
+    low = math.sqrt(2*stiffness/(thrust+discr))
+    high = math.sqrt((thrust+discr)/(2*r.B_r))
+    def required_kv(log_k):
+        k = math.exp(log_k)
+        omega = math.sqrt((stiffness+r.T_r*k*k+r.B_r*k**4)/r.rho_r)
+        return lab*(r.v_r*k/omega-1)/(r.B_r*k**4)
+    extremum = minimize_scalar(lambda x: -required_kv(x), bounds=(math.log(low),math.log(high)),
+                               method="bounded")
+    tau_kv = -extremum.fun
+    k = math.exp(extremum.x)
+    for fraction, sign in [(.99,1), (1.01,-1)]:
+        roots = rigid_roots(k,r,stiffness,lab,r.B_r*k**4*tau_kv*fraction)
+        assert sign*max(roots.real) > 0
+    kstar, gain = worst_doppler(r,stiffness)
+    rotor, tau = 40*lab, 1e-7
+    # At a possible crossing y<=vk<=q_max. This lower bound on Re Z is uniform.
+    q_max = high*r.v_r
+    assert rotor/(1+(tau*q_max)**2) > lab*(gain-1)
+    assert max(loop_roots(kstar,r,stiffness,lab,rotor,tau).real) < 0
+    assert max(loop_roots(kstar,r,stiffness,lab,rotor,.002).real) > 0
+    print(f"  lab=1 N s/m²: supersonic ({low:.5g},{high:.5g})/m, "
+          f"KV threshold {tau_kv:.6g} s at {k:.5g}/m; RL h/b=40, tau=0.1 us stable")
 
 
 def rigid_information(r, h):
@@ -155,6 +195,17 @@ def main():
             rotor = lab*(gain-1)*fraction
             assert sign*max(rigid_roots(k, r, K, lab, rotor).real) > 0
         print(f'{key}: rigid 50 mm k*={k:.6g}/m, max vk/Omega={gain:.6g}')
+        if key == 'd6':
+            check_deflector_losses(r)
+        if not r.k_ext:
+            streams = 2 if r.twin_counter else 1
+            total_mass = r.rho_s+streams*r.rho_r
+            momentum = 0. if r.twin_counter else r.rho_r*r.v_r
+            speed = math.sqrt((streams*r.rho_r*r.v_r**2-momentum**2/total_mass
+                               -r.T_s-streams*r.T_r)/total_mass)
+            small_k = math.sqrt(K/r.rho_r)/r.v_r * .0002
+            growth = max(mechanical_poles(replace(r,alpha_gap=-K), small_k).real)
+            assert math.isclose(growth/small_k, speed, rel_tol=2e-6)
         gaps = [.001] if r.g_0 == .001 else [.001, r.g_0]
         for gap in gaps:
             for leak in (1., .206, .05, .01, 0.):
