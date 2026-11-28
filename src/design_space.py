@@ -6,7 +6,7 @@ from math import exp, expm1, hypot, log, log1p, pi, sqrt, tanh
 import numpy as np
 from numpy.polynomial import Polynomial
 from scipy.integrate import quad
-from scipy.optimize import brentq, root
+from scipy.optimize import brentq, minimize_scalar, root
 
 
 # Fixed numerical realizations. mu0 is the rounded CODATA 2022 value.
@@ -138,6 +138,93 @@ def slab(k, depth, sigma, speed=V):
     return r.real, speed * r.imag / r.real
 
 
+def induced_current(flux, inductance, resistance, omega):
+    """Peak phasor in a passive closed loop (or one sheet-current mode)."""
+    return -1j*omega*flux / (resistance + 1j*omega*inductance)
+
+
+def loop_load(flux, gradient, inductance, resistance, omega):
+    current = induced_current(flux, inductance, resistance, omega)
+    return .5*(current.conjugate()*gradient).real, .5*resistance*abs(current)**2
+
+
+def backed_sheet(k, conductance, image, speed=V):
+    """Single incident wave, unit incident A at sheet, passive yoke behind it.
+
+    Returns sheet force, combined sheet/yoke force (N/m²) and loss (W/m²).
+    image = (mu_r-1)/(mu_r+1) * exp(-2*k*h). Peak phasors throughout.
+    """
+    l0 = MU/(2*k)
+    current = induced_current(1+image, l0*(1+image), 1/conductance, k*speed)
+    incident_force = .5*(current.conjugate()*(-k*(1-image))).real
+    image_force = .5*k*l0*image*abs(current)**2
+    reflected = image + l0*(1+image)*current
+    return incident_force+image_force, -k**2/MU*reflected.real, .5*abs(current)**2/conductance
+
+
+def backed_plate_reflection(k, depth, sigma, image, speed=V):
+    """Total reflection including the lossless yoke beyond the back face."""
+    back = k*(1-image)/(1+image)
+    q = np.sqrt(k*k + 1j*MU*sigma*k*speed)
+    t = np.tanh(q*depth)
+    front = q*(back+q*t)/(q+back*t)
+    return (front-k)/(front+k)
+
+
+def two_sided_plate(k, depth, sigma, upper, lower, speed=V):
+    """Normal traction and Ohmic loss per area from peak incident potentials.
+
+    Each potential is evaluated at its own plate face. Even and odd solutions
+    are normalized there. Boundary fluxes avoid integrating stiff skin layers.
+    """
+    omega = k*speed
+    q = np.sqrt(k*k + 1j*MU*sigma*omega)
+    half = np.tanh(q*depth/2)
+    de, do = q*half, q/half
+    even = k*(upper+lower)/(k+de)
+    odd = k*(upper-lower)/(k+do)
+    traction = ((k*k-de.conjugate()*do)*even.conjugate()*odd).real/MU
+    heat = omega/MU*(de.imag*abs(even)**2 + do.imag*abs(odd)**2)
+    return traction, heat
+
+
+def optimum_opposed_plate(k, depth, sigma):
+    """Minimize loss / net lift over the relative strength of opposed sources."""
+    _, pe = two_sided_plate(k, depth, sigma, .5, .5)
+    _, po = two_sided_plate(k, depth, sigma, .5, -.5)
+    imbalance = min(1., sqrt(po/pe))
+    force_density, heat = two_sided_plate(k, depth, sigma,
+                                          (imbalance+1)/2, (imbalance-1)/2)
+    return imbalance, heat/abs(force_density)
+
+
+def lorentz_heat_floor(load, rms_field, conductor_mass, metal, temperature):
+    """N/m of transverse Lorentz force, uniform metal, external RMS field cap."""
+    return metal.density*load**2 / (metal.sigma(temperature)*conductor_mass*rms_field**2)
+
+
+def ladder_cell(wavelength, cell_length, inductance, offset=None, load=None, material="Al"):
+    """Illustrative rectangular loop, one per cell, uniform current.
+
+    Inductance is the prescribed modal value including mutual coupling. Return
+    loss speed and required external flux gradient for a fixed cell force.
+    """
+    if load is None:
+        load = force(RADII[0])
+    k = 2*pi/wavelength
+    wire_length = 2*(W+cell_length)
+    metal = METALS[material]
+    metal_volume = MR*cell_length/metal.density
+    resistance = wire_length**2/(metal.sigma(T_REF)*metal_volume)
+    flux_length = 1/k if offset is None else tanh(k*offset)/k
+    if flux_length <= 0:
+        raise ValueError("positive off-null displacement required for finite lift")
+    gradient = sqrt(2*load*cell_length*inductance/flux_length
+                    * (1+(resistance/(k*V*inductance))**2))
+    lift, heat = loop_load(-flux_length*gradient, gradient, inductance, resistance, k*V)
+    return heat/lift, gradient
+
+
 def eds_modes_thin(k, depth, sigma, load, mass=MR, speed=V):
     """All four normal-axis eigenvalues of the single thin-sheet harmonic."""
     s = Polynomial([0., 1.])
@@ -165,14 +252,46 @@ def slab_gap_mode(k, depth, sigma, load, mass=MR, speed=V):
     return complex(*sol.x) * natural
 
 
-def rebco_je(field, temperature, angle=0.):
-    """Illustrative tape cross-section critical surface. Angle from tape normal."""
+def rebco_parameters(temperature):
     if not REBCO_T[0] <= temperature <= REBCO_T[1]:
         raise ValueError("temperature outside the example interpolation")
-    j0, scale, birr = (np.interp(temperature, REBCO_T, values)
-                       for values in (REBCO_J, REBCO_BSTAR, REBCO_BIRR))
+    return tuple(np.interp(temperature, REBCO_T, values)
+                 for values in (REBCO_J, REBCO_BSTAR, REBCO_BIRR))
+
+
+def rebco_je(field, temperature, angle=0.):
+    """Illustrative tape cross-section critical surface. Angle from tape normal."""
+    j0, scale, birr = rebco_parameters(temperature)
     b = abs(field) * hypot(np.cos(angle), np.sin(angle) / ANISOTROPY)
     return j0 * max(0., 1 - b / birr)**2 / sqrt(1 + b / scale)
+
+
+def optimum_screen_field(temperature):
+    """Unique maximum of B*Je for the example perpendicular critical surface."""
+    _, scale, birr = rebco_parameters(temperature)
+    linear = birr - 6*scale
+    return (linear + sqrt(linear**2 + 40*scale*birr))/10
+
+
+def screen_mass(field, current_density, width=W, returns=1., density=STACK_DENSITY):
+    return returns*density*width*field/(MU*current_density)
+
+
+def screen_radius(field, current_density, speed=V, returns=1., mass_fraction=1.,
+                  utilization=1., density=STACK_DENSITY):
+    """Pressure radius at equality in the moving-conductor mass budget."""
+    specific_force = field*current_density/density
+    return 2*returns*speed**2/(mass_fraction*utilization*specific_force)
+
+
+def fixed_screen_field(temperature, mass=MR, width=W, returns=2., mass_fraction=1.,
+                       current_fraction=1.):
+    """Largest field that fits a prescribed rotor, using the same monotone Je."""
+    def residual(field):
+        return (returns*STACK_DENSITY*width*field
+                - MU*current_fraction*rebco_je(field, temperature)*mass_fraction*mass)
+
+    return brentq(residual, 0., rebco_parameters(temperature)[2])
 
 
 def sharing_temperature(field, current_density):
@@ -345,6 +464,74 @@ def n(x):
     return f"{x:.4g}"
 
 
+def screen_limits_table():
+    rows = []
+    for temperature in (20., 40., 65., 77.):
+        peak = optimum_screen_field(temperature)
+        je = rebco_je(peak, temperature)
+        single = screen_radius(peak, je)
+        both = screen_radius(peak, je, returns=2.)
+        cap = fixed_screen_field(temperature)
+        rows.append([n(temperature), n(peak), n(je/1e6), n(peak*je/STACK_DENSITY/1000),
+                     n(single/1000), n(both/1000), n(cap), n(turn_radius(cap)/1000)])
+    return table(["K", "Optimum B (T)", "Critical Jₑ (A/mm²)", "Peak fₚ (kN/kg)",
+                  "One face (km)", "With return (km)", "Fixed rotor B cap (T)",
+                  "Fixed rotor + return (km)"], rows)
+
+
+def hybrid_table():
+    rows = []
+    for radius in RADII:
+        load = force(radius)
+        b = field_for(load)
+        sharing = sharing_temperature(b, JE_OP)
+        budget = heat_out(sharing)
+        ripple = brentq(lambda x: sc_ripple(x)-budget, 0., .01)
+        rows.append([n(radius/1000), n(b), n(screen_mass(b, JE_OP, returns=2.)),
+                     n(sharing), n(budget*1000), n(ripple*1e6),
+                     n(heat_out(500., 300.)/budget), n(heat_out(800., 300.)/budget)])
+    return table(["Turn (km)", "B (T)", "Active + return (kg/m)", "Sharing T (K)",
+                  "Cold budget (mW/m)", "Ripple ceiling (µT peak)",
+                  "500 K / cold heat budget", "800 K / cold heat budget"], rows)
+
+
+def eds_topology_tables():
+    depth = MR/(W*METALS["Al"].density)
+    rows = []
+    for period in (.1, 1., 10., 100., 1000., 10000.):
+        k = 2*pi/period
+        imbalance, best = optimum_opposed_plate(k, depth, AL)
+        single = slab(k, depth, AL)[1]
+        backed = backed_plate_reflection(k, depth, AL, 1.)
+        u = tanh(k*.05)
+        traction, heat = two_sided_plate(k, depth, AL, (u+1)/2, (u-1)/2)
+        rows.append([n(period), n(depth/skin(AL, k*V)), n(imbalance), n(single),
+                     n(V*backed.imag/backed.real), n(best),
+                     n(pi*MR*V**2*best/1e9), n(heat/abs(traction))])
+    plates = table(["Period (m)", "d/δ", "Best imbalance", "One side (m/s)",
+                    "One side + yoke (m/s)", "Best opposed (m/s)", "Best half-turn (GW)",
+                    "50 mm off null (m/s)"], rows)
+    rows = []
+    for label, offset, induct in (("One side", None, 1e-7), ("One side", None, 5e-8),
+                                  ("Opposed, 50 mm", .05, 1e-7),
+                                  ("Opposed, 1 mm", .001, 1e-7)):
+        for material in METALS:
+            loss, gradient = ladder_cell(1., .1, induct, offset, material=material)
+            rows.append([material, label, n(induct*1e6), n(loss),
+                         n(pi*MR*V**2*loss/1e9), n(gradient)])
+    ladders = table(["Metal", "Loop excitation", "L (µH)", "P/F (m/s)", "Half-turn (GW)",
+                     "Peak flux gradient at 42 kN/m (Wb/m)"], rows)
+    rows = []
+    for metal in ("Al", "Cu"):
+        for radius in RADII:
+            heat = lorentz_heat_floor(force(radius), 1., MR, METALS[metal], 500.)
+            rows.append([metal, n(radius/1000), n(heat/4/1000), n(heat/100/1000),
+                         n(sqrt(heat/heat_out(500., 300.)))])
+    bounds = table(["500 K rotor", "Turn (km)", "At 2 T rms (kW/m)",
+                    "At 10 T rms (kW/m)", "Minimum rms T for radiator"], rows)
+    return {"opposed_plate": plates, "ladder": ladders, "lorentz_floor": bounds}
+
+
 def tables():
     t = {}
     t["fundamentals"] = table(["Quantity", "SI value in module"],
@@ -473,6 +660,9 @@ def tables():
                            "50 tape m/m, 1 mT perpendicular ripple"],
                           ["SC current pair","0",n(sc_ripple(.001)/force(RADII[0])),
                            "Same magnetization-only benchmark; transport loss depends on bias"]])
+    t["screen_limits"] = screen_limits_table()
+    t["hybrid"] = hybrid_table()
+    t.update(eds_topology_tables())
     return t
 
 
@@ -563,6 +753,9 @@ def ancillary():
         "2.4 mm Al sheet asymptote (m/s)": sheet_speed(AL,.0024),
         "EDS source-sheet field energy at 42 kN/m, 30 mm, 1 m period (J/m)":
             slab_energy(f,.03,2*pi,slab(2*pi,.0024,AL)[0]),
+        "Optimum symmetric-source offset, 10 km period, all-Al plate (m)":
+            np.arctanh(optimum_opposed_plate(2*pi/10000,MR/(W*METALS["Al"].density),AL)[0])
+            /(2*pi/10000),
         "EDS Rmin at 2 T effective perfect-image field, 1 m period (km)":
             turn_radius(2.,utilization=slab(2*pi,.0024,AL)[0])/1000,
         "Pair Rmin at opposed 100 kA currents, 50 mm (km)":
@@ -573,6 +766,18 @@ def ancillary():
             thermal_time(50.,51.,lambda t:100.,lambda t:.1),
         "Thin Al 0.1 mm, 1 m pitch maximum growth (1/s)": max(thin_modes.real),
         "Maximum radiation at 500 K to 300 K, example area (W/m)": heat_out(500.,300.),
+        "Warm rotor rejection at 650 K to 300 K (W/m)": heat_out(650.,300.),
+        "Warm rotor rejection at 800 K to 300 K (W/m)": heat_out(800.,300.),
+        "50 K rotor rejection to 40 K (mW/m)": heat_out(50.)*1000,
+        "FeCo allowable induction drop from 2.35 T at 6 km (%)":
+            100*(1-field_for(force(6000.))/FE["Fe–49Co–2V"][0]),
+        "FeCo allowable induction drop from 2.40 T at 6 km (%)":
+            100*(1-field_for(force(6000.))/FECO_UPPER),
+        "5 mm gap, 1% leakage, 14 km growth (1/s)": sqrt(2*f*.01/(MR*.005*1.01)),
+        "5 mm gap, 1% leakage, 6 km growth (1/s)": sqrt(2*force(6000.)*.01/(MR*.005*1.01)),
+        "Reference rotor 10 T required one-face density (A/mm²)": STACK_DENSITY*W*10/(MU*MR)/1e6,
+        "Full return, 70% mass, 80% pressure, 65% critical current radius multiplier":
+            2/(.7*.8*.65),
         "Total drag heat for example thin-sheet 70 N/m (kW/m)": 70*sheet_speed(AL,.0024)/1000,
         "SC pure transport 20% bipolar ripple at carrier, 50 tape m/m (W/m)":
             50*V/PERIOD*transport_loss(.2),
@@ -613,7 +818,115 @@ def ancillary():
     }
 
 
+def check_screen_and_hybrid():
+    close = np.testing.assert_allclose
+    for temperature in (20., 40., 65., 77.):
+        birr = rebco_parameters(temperature)[2]
+        pinning = lambda b: b*rebco_je(b, temperature)/STACK_DENSITY
+        peak = optimum_screen_field(temperature)
+        numeric = minimize_scalar(lambda b: -pinning(b), bounds=(0., birr), method="bounded")
+        assert numeric.success and 0 < peak < birr
+        close(peak, numeric.x, rtol=1e-6)
+        assert pinning(0.) == pinning(birr) == 0. and pinning(peak) > 0.
+        je = rebco_je(peak, temperature)
+        for returns, fraction, utilization, current_share in ((1.,1.,1.,1.),(2.,.7,.8,.65)):
+            op = current_share*je
+            radius = screen_radius(peak, op, returns=returns, mass_fraction=fraction,
+                                   utilization=utilization)
+            close(radius, 2*V**2/pinning(peak)*returns/(fraction*utilization*current_share))
+            for width in (.01, W, .2):
+                mass = screen_mass(peak, op, width, returns)/fraction
+                close(turn_radius(peak,width,mass,V,utilization), radius)
+                close(turn_radius(peak,width,mass,2*V,utilization), 4*radius)
+        cap = fixed_screen_field(temperature)
+        close(screen_mass(cap, rebco_je(cap, temperature), returns=2.), MR)
+        assert turn_radius(cap) >= screen_radius(peak, je, returns=2.)
+    assert turn_radius(10.) < screen_radius(10., JE_OP)
+    assert .1 < heat_out(500.,300.)/1000 < 1 < heat_out(800.,300.)/1000
+    assert screen_mass(field_for(force(6000.)), JE_OP, returns=2.) > MR
+    for radius in RADII:
+        field = field_for(force(radius))
+        sharing = sharing_temperature(field, JE_OP)
+        budget = heat_out(sharing)
+        ripple = brentq(lambda b: sc_ripple(b)-budget, 0., .01)
+        close(equilibrium(sc_ripple(ripple)), sharing)
+        assert 0 < budget < heat_out(77.) and .0005 < ripple < .0007
+
+
+def check_eds_topologies():
+    close = np.testing.assert_allclose
+    k = 2*pi
+    conductance = AL*.0024
+    floor = 2/(MU*conductance)
+    for image in (0., .5, 1.):
+        for speed in (.5*floor, V):
+            sheet_force, pair_force_net, heat = backed_sheet(k, conductance, image, speed)
+            beta = speed*(1+image)/floor
+            close(heat/sheet_force, floor)
+            close(pair_force_net/sheet_force, 1-image/beta**2, atol=2e-14)
+            d = 1e-10
+            r = backed_plate_reflection(k,d,conductance/d,image,speed)
+            close(k*k/MU*r.real, pair_force_net, rtol=3e-6, atol=1e-7)
+            close(k*k/MU*speed*r.imag, heat, rtol=3e-6)
+    for depth in (.0001,.0024,.022):
+        r = backed_plate_reflection(k, depth, AL, 0.)
+        close(r, reflection(k, 1j*k*V, AL, depth))
+        f,h = two_sided_plate(k,depth,AL,0.,1.)
+        close([f,h], k**2/MU*np.array([r.real,V*r.imag]))
+        close(two_sided_plate(k,depth,AL,1.,0.), [-f,h])
+        for polarity in (1.,-1.):
+            f0,h0 = two_sided_plate(k,depth,AL,1.,polarity)
+            assert f0 == 0 and h0 > 0
+        # Independent volume integrals of J x B and J²/sigma.
+        omega = k*V
+        q = np.sqrt(k*k+1j*MU*AL*omega)
+        half = q*depth/2
+        upper, lower = complex(.7,.2), -.4
+        a = k*(upper+lower)/(k*np.cosh(half)+q*np.sinh(half))
+        b = k*(upper-lower)/(k*np.sinh(half)+q*np.cosh(half))
+        def local(z):
+            potential = a*np.cosh(q*z)+b*np.sinh(q*z)
+            gradient = q*(a*np.sinh(q*z)+b*np.cosh(q*z))
+            j = -1j*omega*AL*potential
+            return (.5*(j.conjugate()*gradient).real, .5*abs(j)**2/AL)
+        integrals = [quad(lambda z:local(z)[i],-depth/2,depth/2)[0] for i in (0,1)]
+        close(two_sided_plate(k,depth,AL,upper,lower), integrals, rtol=2e-7)
+    # Thin limit at fixed surface conductance, finite imbalance.
+    for u in (.1,.5,1.):
+        f,h = two_sided_plate(k,1e-9,conductance/1e-9,(u+1)/2,(u-1)/2)
+        close(h/abs(f),floor*u,rtol=1e-7)
+    depth = MR/(W*METALS["Al"].density)
+    k = 2*pi/10000
+    u, best = optimum_opposed_plate(k,depth,AL)
+    assert 0 < u < 1 and best < .1*sheet_speed(AL,depth)
+    for sample in (u/2, 2*u, 1.):
+        f,h = two_sided_plate(k,depth,AL,(sample+1)/2,(sample-1)/2)
+        assert h/abs(f) > best
+    long_k = 2*pi/100000.
+    u_long, best_long = optimum_opposed_plate(long_k,depth,AL)
+    vc = sheet_speed(AL, depth)
+    close(u_long, long_k*depth*hypot(1., V/vc)/sqrt(12), rtol=1e-4)
+    close(best_long, 2*vc*u_long, rtol=1e-4)
+    ordinary = ladder_cell(1., .1, 1e-7)[0]
+    close(ladder_cell(1., .1, 5e-8)[0], 2*ordinary)
+    cu, al = METALS["Cu"], METALS["Al"]
+    close(ladder_cell(1., .1, 1e-7, material="Cu")[0]/ordinary,
+          (cu.density/cu.sigma(T_REF))/(al.density/al.sigma(T_REF)))
+    close(ladder_cell(1., .1, 1e-7, .001)[0], ordinary*tanh(2*pi*.001))
+    close(loop_load(0., 1., 1e-7, .001, k*V), (0.,0.))
+    # Uniform perpendicular DC field and current attain the Lorentz heat bound.
+    for metal in METALS.values():
+        area = MR/metal.density
+        current_density = force(6000.)/(2*area)
+        floor = lorentz_heat_floor(force(6000.), 2., MR, metal, 500.)
+        close(floor, area*current_density**2/metal.sigma(500.))
+        close(lorentz_heat_floor(2*force(6000.),4.,MR,metal,500.), floor)
+        assert floor > heat_out(500.,300.)
+
+
 def check():
+    check_screen_and_hybrid()
+    check_eds_topologies()
     close = np.testing.assert_allclose
     close(MU*EPS*C**2,1.)
     close(SB,pi**2*KB**4/(60*HBAR**3*C**2))

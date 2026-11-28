@@ -1,4 +1,4 @@
-> **Provenance:** Derived blind from fundamental physical constants and intrinsic material properties (without access to Wave-1 `docs/` or 1985 parts lists) by **GPT-6.2 Astra** (`codex`, Wave 2 Pass 1), verified and integrated by **Gemini 4 Carbon**.
+> **Provenance:** Derived blind from fundamental physical constants and intrinsic material properties (without access to Wave-1 `docs/` or 1985 parts lists) by **GPT-6.2 Astra** (`codex`, Wave 2 Passes 1 & 2), critically reviewed, verified, and integrated by **Gemini 4 Carbon**.
 
 # Suspension and actuation of momentum-supported structures
 
@@ -6,13 +6,15 @@
 
 A stream with line density $m_r$ and speed $v_r$ transports axial momentum at $m_r v_r^2$. A guide turns that flux. The design problem is to supply the transverse force, keep the stream inside the guide, and reject the heat where the losses occur. Those three conditions lead to different choices of material.
 
-For a $3\ {\rm kg/m}$, $14\ {\rm km/s}$ stream and a 50 mm effective pole width, the 14 km and 6 km turns require **1.453 T and 2.219 T**. The first lies within the induction range of silicon steel. The second favors FeCo or an air-core field at this width. A persistent bias circuit can reduce the divergent gap stiffness of an attractive guide by two orders of magnitude at 1% leakage. A field-excluding rotor or opposed-current pair can give restoring stiffness outright. A 50 mm clearance buys **1.75 ms** of unsupported travel at the tighter turn. Normal-metal induction also gives restoring stiffness, but the rotor must dissipate heat throughout the turn. Even an ideal, full-width, all-aluminium reference rotor at room temperature dissipates at least **3.73 GW per semicircle** in the planar sheet model.
+For a $3\ {\rm kg/m}$, $14\ {\rm km/s}$ stream and a 50 mm effective pole width, the 14 km and 6 km turns require **1.453 T and 2.219 T**. The first lies within the induction range of silicon steel. The second favors FeCo or an air-core field at this width. A persistent bias circuit can reduce the divergent gap stiffness of an attractive guide by two orders of magnitude at 1% leakage. A field-excluding rotor or opposed-current pair can give restoring stiffness outright. A 50 mm clearance buys **1.75 ms** of unsupported travel at the tighter turn. Normal-metal induction also gives restoring stiffness, but the rotor must dissipate heat throughout the turn. Even an ideal, full-width, all-aluminium reference rotor at room temperature dissipates at least **3.73 GW per semicircle** in the one-sided planar sheet model. Opposed null-flux circuits can beat this figure. At a specified field, a separate Lorentz-force bound still excludes the 500 K reference radiator at both turnaround loads for Al or Cu and fields up to 10 T rms.
+
+For a superconducting screening rotor, the maximum specific force $\max_B(BJ_e/\rho_{\rm sc})$ bounds centripetal acceleration. With an equal moving return, the illustrative critical surface gives minimum radii of **1.36 km at 20 K** and **2.62 km at 40 K** when width per unit mass can be chosen freely. The stationary persistent winding with a warm iron rotor avoids this moving-winding mass requirement and can reject far more heat, at the cost of an attractive gap and a lower usable induction.
 
 For a planetary ring the local gravity subtraction matters more than the choice of pole material. A 3 kg/m stream delivers **9–62 N/m** at the specified endpoint radii and speeds. Supporting 50 kN/m requires a different stream mass, speed, or load path. The slow transverse modes of the stream and sheath must be designed together. Neither a strong pole nor a locally restoring suspension establishes stability of the whole ring.
 
 ### Scope and numerical conventions
 
-All forces, field inventories, heat flows, and masses referring to a guide are per unit arc length unless a total, area density, or discrete payload is specified. $g$ denotes a **gap**. $g_P$ denotes local gravitational acceleration. $w$ is total effective active width per metre of path. For the numerical pressure limits $w=0.050$ m and the pressure utilization is one. Material constants below and explicit constitutive examples suffice for the calculations. Leakage, critical current of a fabricated winding, cyclic breakdown, and attainable heat flux require geometry or material state as additional inputs. The companion module [`src/design_space.py`](../src/design_space.py) evaluates the equations in SI. Running `python3 design_space.py` prints the numerical tables and evaluates limiting identities.
+All forces, field inventories, heat flows, and masses referring to a guide are per unit arc length unless a total, area density, or discrete payload is specified. $g$ denotes a **gap**. $g_P$ denotes local gravitational acceleration. $w$ is total effective active width per metre of path. For the numerical pressure limits $w=0.050$ m and the pressure utilization is one. Material constants below and explicit constitutive examples suffice for the calculations. Leakage, critical current of a fabricated winding, cyclic breakdown, and attainable heat flux require geometry or material state as additional inputs. The companion module [`src/design_space.py`](../src/design_space.py) evaluates the equations in SI. Running `python3 src/design_space.py` prints the numerical tables and evaluates limiting identities.
 
 ## 1. Physical and material inputs
 
@@ -306,7 +308,7 @@ $$
 
 It follows that **$P/F\ge2/(\mu_0\sigma d)$** in this one-sided sheet geometry. At fixed $d$, $p\to\infty$ at nonzero $v_r$ approaches uniform through-thickness current and reaches this infimum as a limit. The equality requires a spatial harmonic at every finite $p$; an exactly invariant field supplies no sustained eddy lift. Without a thickness or mass constraint, a sequence with $p\to\infty,\ d/\delta_{\rm skin}\gg1$ can drive the ideal loss speed toward zero. There is no positive lower bound in kW/m or GW **from conductivity alone**. Long wavelengths also weaken the gap gradient, require longer field returns, and eventually violate the local planar approximation on a finite turn.
 
-For a stream containing one full face of conductor, $\rho wd\le m_r$ couples the mass and pressure problems. Combining it with the bound gives $P/F\ge 2\rho w/(\mu_0\sigma m_r)$. Values below dedicate **the entire stream mass** to the active metal and use the conductivity model in §1. They are lower bounds in the stated geometry, not promises of a realizable minimum on the finite device. A multi-face structure, magnetic backing, or discrete circuits require their own current and force calculation.
+For a stream containing one full face of conductor, $\rho wd\le m_r$ couples the mass and pressure problems. Combining it with the bound gives $P/F\ge 2\rho w/(\mu_0\sigma m_r)$. Values below dedicate **the entire stream mass** to the active metal and use the conductivity model in §1. They are lower bounds in the stated geometry, not promises of a realizable minimum on the finite device. The backed-plate and differential-loop calculations below resolve how far this bound extends.
 
 | Metal | K | Maximum d (mm) | P/F floor (m/s) | 14 km (kW/m) | 6 km (kW/m) | Half-turn (GW) |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -329,6 +331,119 @@ $$
 $$
 
 The first term inside the bracket is the instantaneous source-to-image distance factor. At $s=0$ the stiffness magnitude equals $2kf_0$. In the thin sheet put $\gamma=kv_c$. The sideband mean is $[s(s+\gamma)+\omega^2]/[(s+\gamma)^2+\omega^2]$. Its slope at zero is $\gamma(\gamma^2-\omega^2)/(\gamma^2+\omega^2)^2$. At high speed this can feed mechanical oscillations. The module solves the thin-sheet quartic and the finite-slab sideband equation near the radial mechanical mode. For 0.1 mm Al at 1 m pitch and 42 kN/m, the thin-sheet quartic has maximum growth $0.0160\ {\rm s^{-1}}$. For 2.4 mm Al the mechanical mode grows at $0.00114\ {\rm s^{-1}}$ in the same turn. Even before temperature changes, the stability and draw on stream power depend on different parts of the response. Lateral guidance, excitation at entry and exit, strong heating and loss of screening at low speed can dominate.
+
+### Back iron, opposed stators and a shorted ladder
+
+A second excitation can change the ratio of **linked flux to its transverse gradient**. This distinction determines which extensions of the one-sided proof preserve its prefactor. In this section fields and currents are peak phasors, $z$ is the opening direction away from a lower source, and lift means net time-averaged force on the specified moving body. All sources are stationary in the guide frame.
+
+**One driven side and a passive magnetic return.** Start with a sheet thin compared with skin depth and $1/k$. Its conductance is $G=\sigma d$ and its free-space harmonic self-inductance is $L_0=\mu_0/(2k)$ in the relation $A_{\rm self}=L_0 K$. Put a lossless linear half-space of relative permeability $\mu_r\ge1$ a distance $h$ behind the sheet. Matching tangential $H$ and normal $B$ gives a current image with weight $\xi=[(\mu_r-1)/(\mu_r+1)]e^{-2kh}$. For primary incident potential $A_i$ evaluated at the sheet, the applied potential is $(1+\xi)A_i$, its derivative is $-k(1-\xi)A_i$, and the sheet sees self-inductance $L_0(1+\xi)$. Faraday and Ohm give
+
+$$
+ K=\frac{-i\omega(1+\xi)A_i}{G^{-1}+i\omega L_0(1+\xi)},\qquad
+ P/A=\frac{|K|^2}{2G},\qquad \beta=\omega G L_0(1+\xi).
+$$
+
+If the **sheet alone moves**, its force also includes attraction to its own current image. The applied-field and self-image terms sum to
+
+$$
+ F_{\rm sheet}/A=\tfrac12\Re[K^*(-k)(1-\xi)A_i]
+                  +\tfrac12 kL_0\xi |K|^2
+                =\tfrac12 kL_0 |K|^2 .
+$$
+
+Thus $P/F_{\rm sheet}=2/(\mu_0 G)$ **exactly** in this model, even as $\mu_r\to\infty$ and $h\to0$. Using only the increased inductance would incorrectly predict a gain of up to two.
+
+If the **sheet and backing move together**, the force must include the direct attraction of the yoke to the source. The potential returned to the incident side is $A_{\rm refl}=\xi A_i+L_0(1+\xi)K$. Maxwell stress on the entire assembly gives $F_{\rm pair}/A=-(k^2/\mu_0)\Re(A_i^*A_{\rm refl})$. Consequently
+
+$$
+ \frac{F_{\rm pair}}{F_{\rm sheet}}=1-\frac{\xi}{\beta^2},\qquad
+ \frac{P}{F_{\rm pair}}=\frac{2}{\mu_0G}\frac{1}{1-\xi/\beta^2}
+ \quad(\beta^2>\xi).
+$$
+
+This passive backing reduces the available **repulsion** or even reverses it at low speed. Using the attractive force deliberately leads back to the ferromagnetic branch. A massive moving yoke would also use up part of the metal mass allocation. The calculation grants it zero loss, linear permeability and unlimited saturation induction.
+
+For the finite plate with co-moving yoke the vacuum continuation beyond the back face has logarithmic derivative $D_b=k(1-\xi)/(1+\xi)$. Propagating through the slab gives $D_f=q(D_b+q\tanh qd)/(q+D_b\tanh qd)$ and $r=(D_f-k)/(D_f+k)$. The backed column below uses $v_r\Im r/\Re r$ at $\xi=1$, the limiting case of a touching, perfectly permeable backing. It is almost indistinguishable from the unbacked value for the stated one-sided drive. The thin-sheet identities are exact; the finite-thickness numbers are for these parameters.
+
+**Two driven sides.** Let $a_t,a_b$ be the upper and lower incident vector potentials at a zero-thickness sheet. The applied potential and its normal derivative are $S=a_t+a_b$ and $kD=k(a_t-a_b)$. For sources with real amplitude ratio, the sheet equation gives $\Re(K^*S)=-L_0|K|^2$. The net force per area is $\tfrac12\Re(K^* kD)$, hence
+
+$$
+ \frac{P}{|F_z|}=\frac{2}{\mu_0G}\left|\frac{S}{D}\right|.
+$$
+
+Equal, same-polarity sources give $D=0$ and zero lift despite heating. Equal, opposite sources at the center give $S=0$, hence zero net sheet current and zero lift. If two isolated working faces each obey the one-sided bound, adding their heat and taking their net force also preserves the bound. A common conductor linking **opposed fluxes** behaves differently. For symmetric opposed exciters and displacement $x$, $S\propto\sinh(kx)$ and $D\propto\cosh(kx)$. The magnitude of the loss ratio acquires the factor $|\tanh(kx)|$, which can be arbitrarily small in the sheet approximation. With source amplitudes held fixed the force vanishes linearly at the null and the heat quadratically. Delivering a prescribed nonzero force near the null requires the source field to grow as $|kx|^{-1/2}$.
+
+**What a solid plate does at the null.** To keep skin currents on both faces, take $a_t,a_b$ at their respective faces of a finite slab. Its even and odd internal potentials are proportional to $\cosh(qz)$ and $\sinh(qz)$ about the midplane. Denote their values at the upper face by $E_a,O_a$. Vacuum matching gives
+
+$$
+ D_e=q\tanh(qd/2),\quad D_o=q\coth(qd/2),\qquad
+ E_a=\frac{kS}{k+D_e},\quad O_a=\frac{kD}{k+D_o}.
+$$
+
+The top and bottom surface potentials are $E_a\pm O_a$. Differencing the two Maxwell tractions and integrating the Ohmic loss by parts gives
+
+$$
+ \frac{F_z}{A}=\frac{\Re[(k^2-D_e^*D_o)E_a^*O_a]}{\mu_0},\qquad
+ \frac{P}{A}=\frac{\omega}{\mu_0}
+   \big[\Im D_e\,|E_a|^2+\Im D_o\,|O_a|^2\big].
+$$
+
+The odd mode dissipates even at exact flux cancellation. For real opposed excitations set $u=|S/D|\le1$ and normalize $D=1$. Then $P/A=P_e u^2+P_o$, $|F_z|/A=C u$, and $u_{\rm best}=\min(1,\sqrt{P_o/P_e})$. This minimizes heat **at fixed delivered force** by permitting the field amplitude to change. The last column instead fixes the offset $x=50$ mm from the excitation null. An offset from a symmetry plane is independent of mechanical clearance.
+
+| Period (m) | d/δ | Best imbalance | One side (m/s) | One side + yoke (m/s) | Best opposed (m/s) | Best half-turn (GW) | 50 mm off null (m/s) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0.1 | 98.38 | 1 | 198.7 | 198.7 | 198.7 | 367.1 | 198.7 |
+| 1 | 31.11 | 1 | 62.83 | 62.83 | 62.83 | 116.1 | 112.8 |
+| 10 | 9.838 | 1 | 19.87 | 19.87 | 19.87 | 36.7 | 316.7 |
+| 100 | 3.111 | 1 | 6.307 | 6.307 | 6.307 | 11.65 | 1090 |
+| 1000 | 0.9838 | 0.2735 | 2.182 | 2.182 | 1.111 | 2.052 | 483.5 |
+| 1e+04 | 0.3111 | 0.02793 | 2.021 | 2.021 | 0.1128 | 0.2084 | 50.17 |
+
+These are 293.15 K Al results with $d=m_r/(\rho w)=22.22$ mm. At a 1 m period the plate is 31 skin depths thick. Opposing the second stator offers no advantage over driving one side. At a 10 km period the mathematical optimum breaks the 3.73 GW floor by more than an order of magnitude. It requires $x=\operatorname{atanh}(u_{\rm best})/k\simeq44.5$ m for symmetric exciters. At a 50 mm offset the same solid plate costs **50.2 m/s** of loss per unit lift. In the long-period limit, expanding the two admittances gives $P_o/P_e\simeq(kd)^2[1+(v_r/v_c)^2]/12$. The best ratio can decrease as $k$, even for a finite plate, provided the fields and guide dimensions are free to scale. A 10 km harmonic and an effectively unbounded transverse sheet are severe extrapolations for a 50 mm working face on a 6–14 km turn. These cases distinguish a mathematical counterexample from a viable guide.
+
+**A shorted ladder.** For a passive loop or a periodic ladder eigenmode with modal resistance $R_e$, inductance $L_e$, external peak linkage $\Phi(z)$ and real spatial amplitude profile, Faraday's law gives
+
+$$
+ I=\frac{-i\omega\Phi}{R_e+i\omega L_e},\quad
+ P_e=\tfrac12 R_e|I|^2,\quad F_z=\tfrac12\Re[I^*\partial_z\Phi],
+ \qquad
+ \frac{P_e}{|F_z|}=\frac{R_e}{L_e}
+       \left|\frac{\Phi}{\partial_z\Phi}\right|.
+$$
+
+On a one-sided exponential the flux length is $1/k$. Simply reducing $L_e$ at the same resistance **increases** the heat per delivered force. At fixed wire volume $V_c$, path length $l$ and $N$ series turns, $R_{\rm dc}=(Nl)^2/(\sigma V_c)$ for uniform wire area. Perfect mutual coupling gives $L_e\propto N^2$, so changing turn count alone buys no improvement. Modal inductance, return paths, proximity effects, core saturation and core losses matter. A high-inductance magnetic circuit can alter $R_e/L_e$, but the force at prescribed applied linkage and gradient must be checked with the same circuit equation. The force formula here assumes locally constant $L_e$. A moving core with position-dependent $L_e$ also exerts reluctance force.
+
+A differential loop linking the opposed exciters has flux length $|\tanh(kx)|/k$. At fixed applied gradient, the heat at small $x$ scales as $F_z^2$, breaking the one-sided proportionality between heat and lift. As $x\to0$ the ideal loop has zero force. The following example uses a 0.10 m cell, a 1 m field period, and one 50 mm by 100 mm rectangular loop per cell. Each row assigns the whole 3 kg/m to the named metal at 293.15 K. The resistance is its optimistic uniform-current DC value. The modal inductance is a stated input, held fixed to isolate the metal comparison. At equal conducting mass and geometry the loss speed scales as mass density divided by conductivity, which favors Al over Cu here. The last column is the gradient the stator must supply **per loop** to deliver the same 42 kN/m in every row. Actual solid rungs also incur local eddies at zero *net* loop flux. Insulated strands can suppress them at a cost in packing, joints and AC resistance.
+
+| Metal | Loop excitation | L (µH) | P/F (m/s) | Half-turn (GW) | Peak flux gradient at 42 kN/m (Wb/m) |
+| --- | --- | --- | --- | --- | --- |
+| Al | One side | 0.1 | 36.35 | 67.16 | 0.07265 |
+| Cu | One side | 0.1 | 73.58 | 135.9 | 0.07265 |
+| Al | One side | 0.05 | 72.71 | 134.3 | 0.05137 |
+| Cu | One side | 0.05 | 147.2 | 271.9 | 0.05137 |
+| Al | Opposed, 50 mm | 0.1 | 11.06 | 20.43 | 0.1317 |
+| Cu | Opposed, 50 mm | 0.1 | 22.39 | 41.35 | 0.1317 |
+| Al | Opposed, 1 mm | 0.1 | 0.2284 | 0.4219 | 0.9165 |
+| Cu | Opposed, 1 mm | 0.1 | 0.4623 | 0.854 | 0.9165 |
+
+**A bound that survives the change of topology.** Specify the maximum available transverse field through the moving normal conductor. For a unit length of guide write $F'=\int\langle(\mathbf J\times\mathbf B)_z\rangle\,dA$ and $P'=\int\langle J^2/\sigma\rangle\,dA$. Cauchy–Schwarz in space and time gives
+
+$$
+ |F'|^2\le P'\int\sigma\langle|\mathbf B\times\hat{\mathbf z}|^2\rangle\,dA,
+ \qquad
+ \boxed{P'\ge\frac{\rho\, |F'|^2}{\sigma m_c B_{\perp,\rm rms}^2}} .
+$$
+
+Here $m_c$ is conducting line mass and $B_{\perp,\rm rms}$ bounds the space-time RMS of the useful field component over its cross-section. For the net force on complete nonmagnetic loops the bare free-space self-force cancels, so one can use the external field, including reactions from the environment. Only force carried by the normal currents belongs in the numerator. The inequality allows optimal current orientation, phase and distribution. It applies to arbitrary two-sided excitation and interconnected loops. A large stator gradient helps only to the extent that the finite moving current path actually samples a sufficient field.
+
+| 500 K rotor | Turn (km) | At 2 T rms (kW/m) | At 10 T rms (kW/m) | Minimum rms T for radiator |
+| --- | --- | --- | --- | --- |
+| Al | 14 | 20.27 | 0.8109 | 22.93 |
+| Al | 6 | 110.4 | 4.415 | 53.5 |
+| Cu | 14 | 40.1 | 1.604 | 32.25 |
+| Cu | 6 | 218.3 | 8.733 | 75.25 |
+
+The last table uses the metal conductivity **at 500 K**, all 3 kg/m as metal and the 154 W/m radiator at that same temperature. Its last column inverts the inequality. For example, even with **10 T rms** available throughout the moving Al, the 6 km turn has a lower bound of **4.42 kW/m**, nearly 29 times its heat rejection. The required 53.5 T rms at that load is a necessary condition before AC resistance, wiring mass or cooling margin. Thus passive back iron or a simple second face does not rescue the reference rotor. A genuine null-flux ladder changes the scaling and invalidates a topology-independent 3.73 GW claim. With the reference mass, radiator and a stated 2–10 T rms field budget, the more general inequality still rules out continuous radiatively cooled **500 K** Al or Cu current lift at either high load. At the 6 km turn, even giving the radiator its 800 K capacity of 1.14 kW/m leaves it below the 10 T lower bounds for both metals, provided their conductivity above 500 K stays at or below its 500 K value. Different field budgets, stationary conductors or pulsed heat storage require their own balance.
 
 ## 6. Field exclusion with a persistent rotor and smooth DC guide
 
@@ -359,10 +474,10 @@ The physical input for REBCO is a **measured critical surface and loss law** at 
 To make that dependence executable, use an illustrative critical surface at fixed unstrained conditions. Set $B_e=B\sqrt{\cos^2\theta+\sin^2\theta/3^2}$, with angle from the tape normal, and use
 
 $$
- J_e^c=J_0(T)\,\frac{[\,\max(0,1-B_e/B_{\rm irr,\perp}(T))\,]^2}{\sqrt{1+B_e/B_*(T)}} .
+ J_e^c=J_0(T)\,\frac{[\,\max(0,1-B_e/B_{\rm irr,\perp}(T))\,]^2}{\sqrt{1+B_e/B_s(T)}} .
 $$
 
-Linearly interpolate $(J_0,B_*,B_{\rm irr,\perp})$ between $(1400,5,45)$ at 20 K and $(350,0.7,7)$ at 77 K, in A/mm² and tesla. These explicit sensitivity endpoints do not represent a fitted tape or imply a universal irreversibility field. The table reports critical densities in A/mm² at $\theta=0$. In this example 500 A/mm² at 2 T leaves margin at 40 K, exceeds the critical current at 77 K, and even at 20 K exceeds the example's 10 T critical current. Operating at $T<T_c$ alone supplies no current margin. $B_{\rm irr}$ captures loss of useful pinned current at a criterion below the upper critical field.
+Linearly interpolate $(J_0,B_s,B_{\rm irr,\perp})$ between $(1400,5,45)$ at 20 K and $(350,0.7,7)$ at 77 K, in A/mm² and tesla. These explicit sensitivity endpoints do not represent a fitted tape or imply a universal irreversibility field. The table reports critical densities in A/mm² at $\theta=0$. In this example 500 A/mm² at 2 T leaves margin at 40 K, exceeds the critical current at 77 K, and even at 20 K exceeds the example's 10 T critical current. Operating at $T<T_c$ alone supplies no current margin. $B_{\rm irr}$ captures loss of useful pinned current at a criterion below the upper critical field.
 
 | K | Jₑ(0 T) | Jₑ(2 T) | Jₑ(10 T) | Bᵢᵣᵣ,⊥ (T) | Net outgoing W/m to 40 K | Wall W per cold W |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -370,6 +485,46 @@ Linearly interpolate $(J_0,B_*,B_{\rm irr,\perp})$ between $(1400,5,45)$ at 20 K
 | 40 | 1032 | 721.9 | 245.7 | 31.67 | 0 | 32.5 |
 | 65 | 571.1 | 286.2 | 23.6 | 15 | 0.04335 | 18.08 |
 | 77 | 350 | 90.92 | 0 | 7 | 0.09241 | 14.48 |
+
+### The turn radius set by the moving conductor's own mass
+
+Let $\zeta_m$ be the fraction of moving line mass available for the superconducting composite, including its current returns. Let $\eta_{\rm ret}$ multiply the mass of one working face to account for those returns. A second length of identical tape carrying return current but providing no additional useful pressure gives $\eta_{\rm ret}=2$. Count a return that *does* supply useful force consistently in the active width and pressure. Use the whole-composite density $\rho_{\rm sc}$ and current density $J_e=I_{\rm op}/A_{\rm composite}$ for the **same** cross-section. Then the simultaneous mass and pressure inequalities are
+
+$$
+ \frac{\eta_{\rm ret}\rho_{\rm sc}w B}{\mu_0 J_e}
+ \ \le\ \zeta_m m_r,\qquad
+ \frac{m_r v_r^2}{R}\ \le\ \frac{w\eta_P B^2}{2\mu_0}.
+$$
+
+Eliminating $m_r/w$ cancels both extensive dimensions and $\mu_0$. At fixed temperature, orientation and strain, the sharp envelope of these two constraints is
+
+$$
+ f_p(B,T)=\frac{BJ_e(B,T)}{\rho_{\rm sc}},\qquad
+ \frac{v_r^2}{R}\le\frac{\zeta_m\eta_P}{2\eta_{\rm ret}} f_p(B,T),\qquad
+ \boxed{R_{\min,\rm self}(T)=\frac{2\eta_{\rm ret} v_r^2}
+ {\zeta_m\eta_P\,\max_{0<B<B_{\rm irr}} f_p(B,T)}} .
+$$
+
+$BJ_e$ is a Lorentz force density in N/m³, and $f_p$ is an engineering specific force in N/kg. At critical current it measures the engineering pinning-force scale. At operating current it measures the utilized fraction. The factor two comes from the mean field $B/2$ acting on a one-sided surface current $B/\mu_0$. Equality requires the mass budget and the pressure limit to bind at the *same* field. This is a geometry-independent floor within this screening architecture. A current pair, a magnetically loaded return, or different fields at the tape and working face require their own force and mass relations. In a free tensile hoop the tension requirement $\rho A v^2$ and allowable tension $\sigma_y A$ give $v^2\le\sigma_y/\rho$ independently of radius. For the magnetic screen the available acceleration is bounded, so doubling stream speed quadruples the minimum radius.
+
+For the perpendicular critical surface above write $B_s$ for the roll-off scale and $B_i=B_{\rm irr,\perp}$. The product $BJ_e^c$ is positive inside the interval and vanishes at both ends. Its log derivative is $1/B-2/(B_i-B)-1/[2(B_s+B)]$. Setting this to zero gives $5B^2-(B_i-6B_s)B-2B_iB_s=0$, with one positive root,
+
+$$
+ B_{\rm opt}=\frac{B_i-6B_s+\sqrt{(B_i-6B_s)^2+40B_iB_s}}{10}.
+$$
+
+The table uses the §6 critical surface, $\rho_{\rm sc}=8500$ kg/m³, $v_r=14$ km/s and $\eta_P=\zeta_m=1$. The first two radius columns allow $m_r/w$ to vary to attain the optimum. The last two hold **both** $m_r=3$ kg/m and $w=50$ mm fixed with a full moving return. At fixed geometry pressure increases as $B^2$, so the shortest turn uses the largest feasible $B$, found from $m_{\rm sc}(B)=\zeta_m m_r$. The calculation uses the critical current to exhibit the material ceiling.
+
+| K | Optimum B (T) | Critical Jₑ (A/mm²) | Peak fₚ (kN/kg) | One face (km) | With return (km) | Fixed rotor B cap (T) | Fixed rotor + return (km) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | 11.1 | 442.6 | 578.2 | 0.678 | 1.356 | 3.887 | 1.956 |
+| 40 | 7.808 | 325.5 | 299 | 1.311 | 2.622 | 2.823 | 3.71 |
+| 65 | 3.686 | 178.9 | 77.6 | 5.052 | 10.1 | 1.483 | 13.44 |
+| 77 | 1.708 | 107.9 | 21.67 | 18.09 | 36.18 | 0.8207 | 43.88 |
+
+At 20 and 40 K the full-return envelope is **1.356 and 2.622 km**. On the fixed reference rotor this becomes **1.956 and 3.710 km**. At 65 and 77 K even the favorable full-return envelope grows to 10.1 and 36.2 km. The previously quoted 296 m uses a 10 T field at the reference width and mass with no allowance for the mass of its source on the rotor. At 10 T the one-face mass constraint alone requires 1127 A/mm² on that rotor, more than twice the 20 K critical density of the example surface at 10 T. The table's 20 K result also requires a sink colder than the 40 K wall. At 40 K that wall can accept zero net radiative load from a 40 K rotor.
+
+Operating at a fixed fraction $u_J$ of critical current leaves $B_{\rm opt}$ unchanged and multiplies the critical-current one-face radius by $\eta_{\rm ret}/(\zeta_m\eta_P u_J)$. For example, with a full return, $\zeta_m=0.7,\ \eta_P=0.8,\ u_J=0.65$, this multiplier is 5.49. A field-dependent margin, winding-peak to gap-field ratio, or utilization requires optimizing the full product again.
 
 **Smooth and segmented.** A steady axisymmetric circuit has zero material-frame carrier when the rotor follows a symmetry orbit and its transverse axes follow the guide. The electromagnetic force can be radial without longitudinal work. Static joints in the stator winding need not be magnetic gaps. Deliberately smoothing the field around those joints preserves the benefit. A polygonal field, seams, local tilt, trims, support orbits, nonuniform rotor magnetization, or a return through a different field break the symmetry. A spatial component of pitch $a/n$ appears at $n v_r/a$, independent of optical or control sampling rate. The relevant amplitude is the perpendicular field **at the moving tape** including screening and gap attenuation.
 
@@ -413,6 +568,23 @@ For $I_c=200$ A, $d_t=4$ mm, 50 tape m per path metre, and $a=0.10$ m, take $P'_
 The single-stripe 77 K ripple budget is 0.944 mT peak under these assumptions, with all other heat loads set to zero. A net load of 0.10 W/m on an assumed heat capacity of 100 J/(m K) takes 1000 s to warm a rotor by 1 K if both stay constant. That thermal reserve is available only if the winding still has current margin at the higher temperature. A small numerical drag cost can exhaust the entire cryogenic budget. Quench propagation transfers energy from persistent currents into a very small moving mass. Stator detection, current redistribution, and an available extraction path are essential for recovering the stored energy. Distributed thermal capacity, current sharing, and a nonlinear $E(J)$ law are needed to predict quench time.
 
 **Finite aperture.** For a local force profile $Q(g)$ under constant opposing load $f_0$, $V(g)-V(g_0)=\int_{g_0}^g[f_0-Q(u)]\,du$. For the example exponential profile the work to move outward 50 mm from equilibrium at 42 kN/m is 773 J/m, even though $f_0g_0=2100$ J/m. The available barrier in a multidimensional guide is the lowest saddle or physical aperture. Perturbation kinetic energy exceeding that barrier can eject the stream across a separatrix. A locally restoring slope supplies no global capture guarantee.
+
+### Which side should carry the cryogenics?
+
+In the persistent attractive architecture of §4 the **stationary** NbTi, Nb₃Sn or REBCO bias circuit links a **moving warm** FeSi or FeCo magnetic path. The stationary winding can have a conductive thermal connection to its refrigerator. Its pack and current returns load the guide structure and its foundations or sheath. They use none of the 3 kg/m moving mass allocation. The ideal $R_{\rm bias}=0$ freezes the linkage. Joint resistance, current sharing and quench still apply on the stationary side. A warm bore or radiation intercept must separate the hot rotor's heat-rejection path from the cold winding. Sending a kilowatt per metre to a refrigerated cold bore simply transfers the thermal problem to the station.
+
+At 50 mm working width the equal-area FeCo face gives 5.13–5.35 km at 2.40–2.35 T, and FeSi gives 7.39 km at 2.00 T. These radii use the stated induction **at the rotor temperature**. A hot rotor needs $B_{\rm sat}(T)\ge2.219$ T for the 6 km example, allowing only a 5.6–7.5% reduction from the nominal FeCo range. A Curie temperature of 1200 K does not specify the saturation induction, incremental permeability, lamination insulation limit or minor-loop area at 800 K. At 14 km the requirement falls to 1.453 T. With $\ell=0.01$ held fixed, increasing the gap from 1 to 5 mm reduces the divergent rate from 527 to 235 s⁻¹ on the 14 km turn and from 804 to 360 s⁻¹ on the 6 km turn. The corresponding 6 km dead-field times are 0.247 and 0.553 ms. If the larger gap raises leakage, use its actual $\ell(g_0)$ in §4.
+
+The screening alternative carries persistent currents on **both** sides. Its 50 mm reference gap with a 100 mm transverse decay length gives a restoring radial oscillation of 529 or 808 rad/s at the two loads, and a 1.75 ms dead-field time on the tighter turn. Its field and mass must satisfy the preceding specific-force law. At $J_{\rm op}=500$ A/mm², adding an equal moving return to the earlier single-face screen consumes 1.966 kg/m at 14 km and 3.003 kg/m at 6 km, already slightly over the entire reference mass in the second case. The second row below quantifies the thermal requirement independently of that mass failure.
+
+Take the same radiating area and effective emissivity on both rotors, $A'=0.10$ m²/m and $\varepsilon_{\rm eff}=0.5$. A warm rotor radiating to a **300 K** intercept rejects **154 W/m at 500 K, 483 W/m at 650 K and 1138 W/m at 800 K**. The kilowatt scale applies toward the hot end with this area. The 40 K wall facing the cold rotor accepts 10.46 mW/m at exactly 50 K. For the actual two current-sharing temperatures the budgets and warm-to-cold ratios are as follows. The ripple column inverts $50(v_r/a)q_\perp(b_\perp)=P'_{\rm rad}$ for the specified 4 mm, 200 A unstriated strip benchmark at 140 kHz. It uses the whole thermal budget for perpendicular ripple alone.
+
+| Turn (km) | B (T) | Active + return (kg/m) | Sharing T (K) | Cold budget (mW/m) | Ripple ceiling (µT peak) | 500 K / cold heat budget | 800 K / cold heat budget |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 14 | 1.453 | 1.966 | 55.95 | 20.53 | 647.7 | 7514 | 5.546e+04 |
+| 6 | 2.219 | 3.003 | 51.32 | 12.41 | 571.2 | 1.243e+04 | 9.172e+04 |
+
+This comparison puts the field tolerance at **571–648 µT peak** for the strip benchmark. A smaller allowance for ripple, stabilizer heating or operation closer to the 40 K wall tightens that tolerance. At small amplitude $q_\perp\propto b_\perp^4$, so the field allowance scales as the fourth root of the available heat. The table combines thermal and loss *requirements* from the specified examples. A winding design must use its actual tape length, biased critical current and ripple spectrum in both calculations. The warm-rotor option is attractive when the hot induction and trim authority suffice. The screening option buys a broad restoring gap and can support a tighter turn at low temperature, at the cost of moving conductor mass and milliwatts per metre of heat rejection.
 
 ## 7. Current-carrying stream and stationary superconducting skyhook
 
@@ -595,12 +767,12 @@ For a cold unmagnetized dilute plasma far above plasma frequency, $n\simeq1-\ome
 | --- | --- | --- | --- |
 | Current-driven Fe | $R_{\min}\propto1/(wB_{\rm sat}^2)$ for equal core/pole areas. $g_0\propto NI/\sqrt{f_0}$. A 1–5 mm choice economizes on ampere-turns. | Diverges at $\sqrt{2 f_0/(m_rg_0)}$. Millimetre clearance gives several metres of tangent travel. | Smooth DC has zero ideal drag. Segmented ripple drives minor loops and eddies. Pull-in, current saturation and thermal loss of permeability govern. |
 | Persistent Fe | Same pole pressure. Equilibrium set by linkage and leakage, neutral at zero leakage in the affine circuit. | Divergent rate reduced by $\sqrt{\ell/(1+\ell)}$. Field retention can be long. Complete loss at the same clearance gives the same ballistic time. Convex reluctance can restore one coordinate. | Ripple can heat iron and SC. Leakage, differential flux creep, quench, pole saturation and finite capture aperture govern. |
-| Normal EDS | $R_{\min}=m_r v_r^2/[wP_{\rm image}(g)\Re r]$. Gap selected relative to $p/(2\pi)$. | $K_g=-2kf_0$. Induction lag can anti-damp the oscillation. Complete field loss gives the clearance-based time. | Smooth steady field gives no eddy lift. Patterned lift must dissipate at least $2f_0/(\mu_0\sigma d)$ in the one-sided planar sheet. Plate heating and finite current closure govern. |
-| Closed SC screening loops | Usable pressure from attainable screening current and local field. 30–100 mm needs a broad cross-sectional field profile. | Exponential-flux example gives $K_g=-2f_0/b$. At 50 mm the tighter turn gives 1.75 ms. | Ideal smooth DC is lossless. Irreversibility, AC heat, surface-to-wall radiation, return-path mass, quench and escape from the finite trap govern. |
+| Normal EDS | $R_{\min}=m_r v_r^2/[wP_{\rm image}(g)\Re r]$. Gap selected relative to $p/(2\pi)$. | $K_g=-2kf_0$. Induction lag can anti-damp the oscillation. Complete field loss gives the clearance-based time. | Smooth steady field gives no eddy lift. Patterned lift must dissipate at least $2f_0/(\mu_0\sigma d)$ in the one-sided planar sheet. A differential ladder can reduce that ratio. At fixed useful field its normal currents still incur the quadratic heat bound in §5. |
+| Closed SC screening loops | Specific force $BJ_e/\rho_{\rm sc}$ sets the self-mass radius floor in §6. A 30–100 mm gap needs a broad cross-sectional field profile. | Exponential-flux example gives $K_g=-2f_0/b$. At 50 mm the tighter turn gives 1.75 ms. | Ideal smooth DC is lossless. Irreversibility, AC heat, surface-to-wall radiation, return-path mass, quench and escape from the finite trap govern. |
 | SC current pair | $R_{\min}=2\pi gm_rv_r^2/(\mu_0\lvert I_s I_r\rvert)$ for two lines. Separation, returns, pressure and self-field must agree. | Opposed currents restore separation at $K_g=-f_0/g_0$. Like currents have opposite stiffness. Finite radii consume clearance. | Smooth persistent transport needs no eddy-current carrier. Ripple, joints, tensile loads and common stream–sheath waves govern. |
 
-For the **14 km high-load turn**, attractive silicon steel with a persistent bias is a credible warm-moving-material candidate if leakage and lateral capture close. It removes most of the fast pole divergence without making a cryogenic moving rotor necessary. At the **6 km turn**, a 50 mm FeSi face runs out of low-reluctance field concentration. FeCo can cover the ideal field with limited saturation headroom. A wider face also works. For greater clearance, a smooth DC air-core stator and closed screening loops or opposed-current rotor warrant the pressure, mass and heat-transport tests in §§6–7. The 296 m pressure radius is an envelope. The example 10 T screen fails its rotor mass budget before attaining it.
+For the **14 km high-load turn**, attractive silicon steel with a persistent bias is a credible warm-moving-material candidate if leakage and lateral capture close. It removes most of the fast pole divergence without making a cryogenic moving rotor necessary. At the **6 km turn**, a 50 mm FeSi face runs out of low-reluctance field concentration. FeCo can cover the ideal field with limited saturation headroom. A wider face also works. For greater clearance, a smooth DC air-core stator and closed screening loops or opposed-current rotor warrant the pressure, mass and heat-transport tests in §§6–7. For a 3 kg/m, 50 mm rotor with a full moving return, the critical-current screen calculation gives 1.96 km at 20 K and 3.71 km at 40 K. An operating current margin increases both. The 296 m pressure-only value omits this constraint.
 
-For a **lightly loaded planetary guide**, direct current interaction is attractive because the required force can be set by independent currents and the long guide can be spatially smooth. Its most important tests are the mass required by gravity, the thermal route off the moving winding, and the wave spectrum with actual supports and payloads. For a warm radiatively cooled normal rotor in the reference high-load semicircle, the mass-limited induced-current heat is already incompatible with the explicit radiator example. Locating both heat production and heat rejection on the stationary side would change that balance.
+For a **lightly loaded planetary guide**, direct current interaction is attractive because the required force can be set by independent currents and the long guide can be spatially smooth. Its most important tests are the mass required by gravity, the thermal route off the moving winding, and the wave spectrum with actual supports and payloads. For null-flux normal-metal alternatives the applicable rejection test is $P'\ge \rho f_0^2/(\sigma m_c B_{\perp,\rm rms}^2)$. At 500 K even the favorable all-Al rotor would require at least 22.9 and 53.5 T rms to fit the two loads within the specified 154 W/m radiator. Locating both heat production and heat rejection on the stationary side would change that balance.
 
 Pressure, conserved linkage, finite conductivity, critical current, radiative balance, kinetic power conservation, and the wave dispersion of a specified support system impose quantitative limits. A particular millimetre gap, a mandatory switching carrier on a moving superconductor, a universal microsecond survival time, fixed catalog energy per kilogram, and a unique sensor technology do not follow from those laws. The architecture changes materially when **field retention**, **ballistic clearance**, **thermal time**, and **coupled wave growth** are assigned their own physical timescales.
