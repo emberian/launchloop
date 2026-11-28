@@ -39,7 +39,8 @@ Even after Wave 2's six verified suites (`dispersion.py`, `distributed_control.p
 4. **3D high-$\operatorname{Re}_m$ motional wakes, $800\text{–}1{,}000\,\text{K}$ $B(H, T)$ degradation, and $0 \to 14\,\text{km/s}$ startup:**
    - Warm FeCo clears $6\,\text{km}$ at $50\,\text{mm}$ width only if $B_{\text{sat}}(T_{\text{hot}}) \ge 2.219\,\text{T}$ (`docs/05` §6: just $5.6\text{–}7.5\%$ below room-temperature $2.35\text{–}2.40\,\text{T}$!), while Lofstrom's 15-sled burst (`§19`, Fig. 11) heats the rotor toward $1{,}000\,\text{K}$.
    - Our physical-space controllers lock $\Delta t = d / |v_0|$ to nominal speed ($\pm 10\%$ fractional speed drift verified on Birch ORS in `finite_array_sim.py`), whereas spinning up from $v_r = 0 \to 14\,\text{km/s}$ sweeps continuously through subsonic and transonic regimes and requires a fixed high clock with live encoder-driven Farrow fractional-delay advection interpolation.
-5. **Unmodeled plasma/arc & $1.5\,\text{PJ}$ kinetic-containment hazards:**
+5. **No whole loop has run (`docs/10`).** `src/loop_sim.py` closes the rotor through two tracks and two turns and spins it up from rest: five runs, five wall contacts near a turn-to-track junction, none at full speed, the perfect-field one undiagnosed. The inclines, altitude, cable delay, axial joint dynamics and a full-length turn are not in it, and the vehicle launch and thermal failure it was built to test were never reached. The finite-array results of `docs/07`–`docs/08` are small-signal or sub-second (`reviews/08`).
+6. **Unmodeled plasma/arc & $1.5\,\text{PJ}$ kinetic-containment hazards:**
    - Lofstrom's $4\,\text{MV}$ incline lightning diversion via thermionic cathodes (`§12`) and "graceful parachute dump" of $1.5 \times 10^{15}\,\text{J}$ ($360\,\text{kilotons}$ TNT kinetic equivalent) still lack quantitative arc-plasma or high-strain fragmentation models.
 
 ---

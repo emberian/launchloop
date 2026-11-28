@@ -12,11 +12,13 @@ The hard things that remain. A result counts as progress only if it closes or na
    in frequency than the track's. A sub-millimetre bounce in the turn leaves it as a pointing error; the track
    accepts about $\Omega_T g_0 / v \approx 5\times10^{-5}$ rad. Open: the matching section (how long, how
    stiff, what field uniformity) and whether it survives every speed of the spin-up, when the resonant error
-   wavelength $2\pi v/\Omega_D$ sweeps from metres to tens of metres (`docs/10`).
+   wavelength $2\pi v/\Omega_D$ sweeps from metres to tens of metres (`docs/10`). All five spin-ups in
+   `docs/10` end in wall contact near a junction; the perfect-field run (11.9 km/s) is undiagnosed, and no
+   vehicle launch has been simulated.
 
 3. **Take thrust from a cold rotor.** Momentum passed to a vehicle moving at $v_{veh}$ from a rotor moving at
    $v_r$ releases $F(v_r - v_{veh})$; if it is released in the rotor, each metre of rotor receives the thrust
-   $F$ in joules. At 150 kN that is 150 kJ/m against about 3 kJ/m of enthalpy between 40 K and current sharing
+   $F$ in joules. At 150 kN that is 150 kJ/m against 1.75 kJ/m of enthalpy between 40 K and current sharing
    and 20 mW/m of radiation. Open: a coupling that puts the heat somewhere that can take 2 GW, or a
    suspension that does not need a cold rotor on the launch track (`docs/10`).
 

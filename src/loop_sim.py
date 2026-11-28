@@ -62,7 +62,7 @@ def defaults():
         m_s=7.1, m_b=3.0, T_s=5.0e5, B_s=5.02e4,
         grav=9.565,
         # geometry
-        d=1.0, L_track=6000.0, R_D=14_000.0,
+        d=1.0, L_track=6000.0, R_D=14_000.0, arc=-1.0,
         # anchors: spacing, footprint half-width, lift surplus they hold down
         l_a=500.0, h_a=50.0, surplus=0.3, k_a=1.0e5, c_a=2.0e4, k_h=1.0e5, c_h=2.0e4, tension_max=10.0,
         # cradle under the sheath during spin-up
@@ -114,7 +114,9 @@ def build(P):
         seg_start = [0]
     else:
         nt = int(round(P["L_track"] / d))
-        nd = int(round(math.pi * P["R_D"] / d))
+        # arc < 0: a full half-turn. A shorter arc keeps the turn's load, field and stiffness and
+        # shortens only the time the rotor spends in it (and the loop's recirculation time).
+        nd = int(round((P["arc"] if P["arc"] > 0 else math.pi * P["R_D"]) / d))
         kind = np.concatenate([np.zeros(nt), np.ones(nd), np.zeros(nt), np.ones(nd)]).astype(np.int64)
         seg_start = [0, nt + nd]
     N = len(kind)
