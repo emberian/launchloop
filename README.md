@@ -1,13 +1,56 @@
 # launchloop
 
-Structures held up by a moving stream: the control problem under Lofstrom's launch loop and Birch's orbital ring.
+Structures held up by a moving stream: the primary-source audit, coupled electro-mechanical PDEs, sampled-data distributed control synthesis, and nonlinear failure envelopes under Keith Lofstrom's **Launch Loop** and Paul Birch's **Orbital Ring**.
 
-A launch loop is a 2,000 km iron ribbon moving at 14 km/s inside a sheath, held 80 km up by its own momentum. Lofstrom's notes state the difficulty: wave stability wants tension above the stream's thrust and lofting wants it below, so the whole structure flies in the unstable regime and stands only under active control. Birch's 1982 proof that an orbital ring is dynamically neutral was later withdrawn by Birch. Orion's Arm rests every megastructure it has on the same assumption. The question: is there a local, distributed controller that holds it, and what does it cost.
+A launch loop is a $2{,}000\,\text{km}$ segmented iron tube moving at $14\,\text{km/s}$ inside a vacuum sheath, held $80\,\text{km}$ up by momentum deflection. Wave stability wants axial tension *above* the stream's momentum flux ($T > \rho_r v_r^2 = 588\,\text{MN}$) and lofting wants it *below* ($T_s \approx 0.5\,\text{MN}$), so the entire structure flies in the Kelvin–Helmholtz / firehose unstable regime alongside an attractive $1/g^2$ Earnshaw instability in its magnets. Birch's 1982 proof that an orbital ring is dynamically neutral imported a capped-tube end-plug tension $T = 2 m V_0^2$ that does not exist on a closed ring and was withdrawn by Birch in 1989.
 
-## Where things are
+**The question answered here:** *is there a local, distributed controller that holds it, what does it physically require and cost, where does it break under nonlinear $1/g^2$ faults and hypervelocity sled transits, and what is still horseshit?*
 
-- `START.md`: the first hard problem and what to read first.
-- `sources/`: the finds this came from, as collected on 2026-11-27 in [nextember](https://github.com/emberian/nextember). Quoted posts are primary; the commentary around them is not.
-- `TERMINAL.md`: how to start a working session here.
+---
 
-Nothing here has been built yet. Every outside fact in `sources/` is unchecked until a file here says who checked it and against what.
+## Core Findings at a Glance
+
+1. **Primary-source audit ([`docs/01-primary-sources.md`](docs/01-primary-sources.md)):**
+   - **Lofstrom's `180 µs` figure:** Genuine in AIAA-85-1368 (§7, p. 9) and the 2009 SEC reissue (§8, p. 12), but conflates his rounded $e$-folding time $\tau_D = \sqrt{g_0/(2 a_0)} = 188.98\,\mu\text{s}$ ($2.65\,\text{m}$ at $14\,\text{km/s}, R_D = 14\,\text{km}, g_0 = 1\,\text{mm}$) with the exponential doubling time $\tau_D \ln 2 = \mathbf{131.0\,\mu\text{s}}$ ($1.83\,\text{m}$; from rest $\cosh$ doubling is $248.9\,\mu\text{s}$). At `ShortIntro`'s $6\,\text{km}$ ambit radius, $\tau_D = 123.7\,\mu\text{s}$ ($\tau_D \ln 2 = 85.8\,\mu\text{s}$). Also documents a $10\times$ arithmetic slip on `launchloop.com/Stability`, two minor slips in Eqs. (36) & (45), and Kristian Andresen's explicit-Euler bug in `NumericalSimulation`'s `main.cpp`.
+   - **Birch's 1982 proof & 1989 retraction:** Verified directly against facsimile scans of all four *JBIS* papers (1982 Parts I–III, 1989 *Dynamic Compression Members*). With Table 8 Note (3)'s per-ring load ($25\,\text{kN/m}$ per ring, $V_0 = 8{,}992.8\,\text{m/s}$) and $5\,\text{cm}$ repulsive superconducting suspension, short waves ($\lambda < 1.58\,\text{km}$) are passively isolated, an oscillatory resonant instability appears on $[1.58, 3.43]\,\text{km}$ ($\sigma_{\max} = 4.37\,\text{s}^{-1}$), and standing-wave buckling destabilizes every $\lambda > 7.10\,\text{km}$ ($\sigma \sim 8{,}356\,|k|$ as $k \to 0$).
+2. **Distributed control verdict & three hardware walls ([`docs/03-distributed-control.md`](docs/03-distributed-control.md), [`src/distributed_control.py`](src/distributed_control.py)):**
+   - **Four sharp no-go theorems:** (i) stationary gap-rate damping $\dot{\eta}$ destabilizes supersonic waves ($+3{,}041\,\text{s}^{-1}$ on D14); (ii) purely internal rotor–sheath forces conserve total momentum and cannot stabilize $k \to 0$; (iii) passive guy-wires every $1\,\text{km}$ fail on inter-guy Bloch modes ($+24.13\,\text{s}^{-1}$ Launch Loop, $+3.95\,\text{s}^{-1}$ Birch ORS) and $113\,\text{km}$ Kevlar guys have a $16\,\text{s}$ wave delay; (iv) uniform boxcar coils have exact $\operatorname{sinc}(k a / 2) = 0$ blind spots and blow up inside the first Brillouin zone without 1-tick ZOH state prediction.
+   - **Constructive stabilizing architecture:** 1-neighbor upstream material-velocity differencing + 1-tick ZOH predictor (rolled off above the bending crossover so $+1\%$ $h_{\text{gap}}$ drift stays stable) + staggered dual-aperture coils + **split-band sheath reaction** (voice-coil Active Mass Dampers reacting against existing cable/skyhook ballast above $0.5\,\text{Hz}$ + active wave-absorbing tether heads at sub-Hz/DC) puts $|\mu_{\max}| < 1$ across all resolved modes (`96 B` per-lane state, `48 B` neighbor wire frame).
+   - **Three hard engineering walls:** (a) Lofstrom's $6\,\text{km}$ single-tube ambit exceeds iron saturation ($B_0 \ge 2.22\,\text{T}$ on $5\,\text{cm}$), whereas the $14\,\text{km}$ D-deflector ($1.03\text{–}1.45\,\text{T}$) closes; (b) $140\,\text{kHz}$ D-magnet skin depth is $15\text{–}30\,\mu\text{m}$ ($43^\circ$ force lag and $12.3\,\text{GW}$ drag in solid iron at $1\%$ mismatch), mandating flux-aligned $25\,\mu\text{m}$ nanocrystalline tape ($0.26^\circ$ lag); (c) $400\,\text{V}$ polypropylene DC-link capacitors for the $2\,\text{ms}$ bolus weigh $325\text{–}1{,}585\,\text{g/m}$ at $10\%$ droop, busting Lofstrom's $300\,\text{g/m}$ electronics mass budget.
+3. **Nonlinear $1/g^2$ reluctance, contiguous dropouts, and $7\,\text{t}$ sled transit ([`docs/04-nonlinear-dynamics-and-faults.md`](docs/04-nonlinear-dynamics-and-faults.md), [`src/nonlinear_sim.py`](src/nonlinear_sim.py)):**
+   - **Asymmetric $1/g^2$ capture basin:** Under $600\,\text{V}$ / $30\,\text{A}$ trim limits on D14 ($\chi_{\text{eff}} = 1.31$), closed-loop recovery captures inward offsets down to **$-560.1\,\mu\text{m}$** but outward offsets only up to **$+127.4\,\mu\text{m}$** (bounded by the nonlinear Earnshaw escape saddle $\eta_{\text{sep}} = g_0(\sqrt{\chi}-1) = +142.9\,\mu\text{m}$); D6 ($6\,\text{km}$ ambit) shrinks to **$+103.0\,\mu\text{m}$** and survives only **4 contiguous open $10\,\text{cm}$ cells ($0.40\,\text{m}$)** vs **6 cells ($0.60\,\text{m}$)** on D14 at baseline $\chi_{\text{eff}}$ (`16 cells = 1.60 m` if trim current headroom is raised to $\chi = 2.0$).
+   - **$7\,\text{t}$ ($5\,\text{t}$ vehicle + $2\,\text{t}$ sled) equatorial bolus transit:** At sub-orbital worst speed $V_p \approx 4.85\,\text{km/s}$, unipolar attractive unloading reaches $\chi_{\text{Lof}} = -0.77$ (near the $-1.0$ free-fall floor); at $V_p = 7{,}385\,\text{m/s}$ vertical load crosses zero and reverses; at $10.5\text{–}11.0\,\text{km/s}$, pulling the track upward within $5\,\text{mm}$ clearance demands $\chi_{\text{Lof}} = +38.8\text{ to }+76.1$, surging gap field energy to **$26.9\text{–}52.2\,\text{J/m}$** ($23.8\text{–}79.4\,\text{kVA/m}$ raw reactive burst).
+
+---
+
+## Where Things Are
+
+- [`START.md`](START.md) & [`TERMINAL.md`](TERMINAL.md): the initial problem statement and ground rules.
+- [`HORSESHIT.md`](HORSESHIT.md): candid inventory of published horseshit refuted here, the idealizations *still* hiding inside our 1D/periodic models (3D Brazier shell ovalization, $2\,\text{m}$ sliding-joint $7\,\text{kHz}$ Floquet pumping, high-$\operatorname{Re}_m$ convective eddy wakes, Curie-point $\mu_r(T)$ collapse, $0 \to 14\,\text{km/s}$ startup), and the external SOTA solvers to pull in next.
+- **Derivations & Audits (`docs/`):**
+  - [`docs/01-primary-sources.md`](docs/01-primary-sources.md): full primary-source verification of Lofstrom (1985, 2009, `launchloop.com` wiki + `main.cpp` + `SE2017`) and Birch (1982 Parts I–III, 1989).
+  - [`docs/02-linearised-equations.md`](docs/02-linearised-equations.md): coupled sheath–rotor–coil PDEs, reciprocal Faraday motional back-EMF, perturbation energy identity, and Launch Loop / Birch ORS dispersion regimes.
+  - [`docs/03-distributed-control.md`](docs/03-distributed-control.md): sampled-data ZOH + RL + 1-tick predictor synthesis, Bloch guy-wire & Bode waterbed obstructions, split-band AMD + tether reaction, C structs, and mass/power/cost ledger.
+  - [`docs/04-nonlinear-dynamics-and-faults.md`](docs/04-nonlinear-dynamics-and-faults.md): nonlinear $1/g^2$ + coenergy RL crash/capture dynamics, exact analytical dropout separatrix theorems, cruise-track BVP, and $5\,\text{t}$/$7\,\text{t}$ sled bolus transit.
+- **Executable Companion Solvers (`src/`, run with `python3` + NumPy/SciPy):**
+  - [`src/dispersion.py`](src/dispersion.py): dispersion solver & stability/energy assertions across D14, D6, 80 km cruise track, Birch 1982 continuous-skyhook ORS, and Birch 1983 PORS.
+  - [`src/distributed_control.py`](src/distributed_control.py): exact ZOH sampled-data matrices, blind-wavelength & Bloch guy-wire proofs, discrete Jensen/Bode integral, 63-cell predictor, magnetic diffusion, and solid-iron eddy drag.
+  - [`src/nonlinear_sim.py`](src/nonlinear_sim.py): nonlinear $1/g^2$ + coenergy RL capture-basin finder, analytical & PDE/Newton contiguous-dropout envelopes, and moving sled bolus / Cerenkov wave-drag solver.
+- [`sources/`](sources/): forum and Orion's Arm finds collected on 2026-11-27 in [nextember](https://github.com/emberian/nextember) that seeded this audit.
+
+---
+
+## Future Directions & Bridges to Sister Repositories
+
+Keeping the hard-real-time reflex layer ($7.14\,\mu\text{s}$–$71.4\,\mu\text{s}$) strictly separated from slow supervisory coordination ($\lesssim 10\,\text{Hz}$), four concrete directions connect `launchloop` to sister repositories in the workshop ([`whatember`](https://github.com/emberian/whatember)):
+
+1. **Timoshenko/Shell Hyperbolic Lowering, SOS Barrier Certificates, and 7.14 µs FPGA Control via [`obend`](https://github.com/emberian/obend):**
+   - Replace unphysical 4th-order Euler–Bernoulli ($\omega/k \to \infty$) with a first-order **Timoshenko beam + $n=2$ Brazier shell** port-Hamiltonian system (`Obend.Geometry.DiracDoubleCat`, `Obend.Analysis.SymmetricHyperbolicEnergy`), compiling fixed-point Q32.32 GPU/systolic time-domain sweeps with machine-checked error tubes (`#pde_solver`, `EndToEndPdeCert`).
+   - Certify the rational/polynomial $1/g^2$ + $\pm 600\,\text{V}$ RL capture basin and mode-switching recovery law via `Obend.Analysis.SosLyapunov` (`sos-lyapunov-cbf@1`) and `Obend.Analysis.Hybrid` (`hybrid-flowpipe@1`).
+   - Synthesize the $140\,\text{kHz}$ fixed-point D-magnet controller and 1-cycle hardware desat/overcurrent dominance in SystemVerilog using `Obend.Apps.FocHil`, LUT-free `evalQ32Reciprocal`, and Yosys + Bitwuzla LEC (`Obend.Hardware.YosysLec`).
+2. **GaN/SiC Bolus Power-Stage & Electro-Thermal Enclosures via [`spice-smt-bench`](https://github.com/emberian/spice-smt-bench):**
+   - Lower the $400\,\text{V}$ CoolGaN (`gan_sic` PDK) and $600\,\text{V}$ SiC H-bridge netlists, parasitic loop overshoot, and $2\,\text{ms}$ ($27\text{–}52\,\text{J/m}$) super-orbital bolus pulse into verified SMT/ODE electro-thermal bounds.
+3. **3D Moving-Conductor Eddy-Current & Sliding-Joint Floquet Mechanics (External SOTA Stack):**
+   - Couple `NGSolve` / `FEniCSx` convective $\mathbf{v} \times \mathbf{B}$ moving-conductor FEM (with temperature-dependent $B(H, T)$ near iron's $1{,}043\,\text{K}$ Curie limit) and Rust `faer`/`Clarabel.rs` structured $H_\infty$/IQC synthesis across the $2\,\text{m}$ sliding expansion joints ($7\,\text{kHz}$ Floquet sidebands) and non-periodic East/West station boundaries.
+4. **Slow Supervisory Interlocks & Multi-Tenant Launch Admission via [`minidregg`](https://github.com/emberian/minidregg) and [`dregg`](https://github.com/emberian/dregg) (`breadstuffs`):**
+   - Never in the kHz magnetic loop—instead, govern slow supervisory state transitions (sled launch dispatch, Curie-margin thermal cooling holds, laser-truss `tile_epoch` updates, anchor-winch preloads, and feeder re-closure) through `minidregg`'s `World.admit` + `Pred` laws (returning constructive `can --any` delay/mass witnesses on refusal) and `dregg`'s attenuated capability `Trustlines`, gated at the hardware boundary by an `obend` 3-tier CBF shield so no supervisory command can violate local airgap safety.

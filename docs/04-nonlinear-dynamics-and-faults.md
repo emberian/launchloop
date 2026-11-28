@@ -1,0 +1,88 @@
+# Nonlinear $1/g^2$ Reluctance Dynamics, Contiguous Coil Dropouts, and Sled Bolus Transit
+
+This document extends the linearised analysis of [`docs/02-linearised-equations.md`](02-linearised-equations.md) and [`docs/03-distributed-control.md`](03-distributed-control.md) to the full **nonlinear $1/g^2$ reluctance law**, **coenergy-consistent RL motional back-EMF**, **H-bridge voltage and ferromagnetic $2.0\,\text{T}$ saturation**, **contiguous failed-coil survival envelopes ($M_{\max}$)**, and **hypervelocity $7\,\text{t}$ vehicle+sled bolus passage** across $V_p \in [0, 11.0]\,\text{km/s}$. Every analytical theorem and numerical table below is verified in [`src/nonlinear_sim.py`](../src/nonlinear_sim.py).
+
+---
+
+## 1. Coenergy-Consistent Nonlinear $1/g^2$ + RL Capture Basin
+
+Let $g(x, t) = g_0 + \eta(x, t)$ denote the mechanical airgap between the rotor and the attractive pole face ($\eta = -g_0$ is inner pole impact; $\eta = +g_0$ is outer catch-rail impact). In the unsaturated regime with slot/end-turn leakage inductance $L_{\text{leak}}$ and airgap inductance $L_g(g) = L_{g0} (g_0 / g)$, where $L_{g0} = \frac{2 a f_0 g_0}{I_0^2} = \frac{a b_{\text{cur}}^2}{2 f_0 / g_0}$, the cell magnetic coenergy is:
+
+$$W^*(g, I) = \frac{1}{2}\left(L_{\text{leak}} + L_{g0} \frac{g_0}{g}\right) I^2. \tag{1}$$
+
+Differentiating $W^*(g, I)$ with respect to $g$ and $I$ simultaneously guarantees exact electromechanical energy conservation without sign ambiguity, capped at ferromagnetic saturation $B_{\text{sat}} = 2.0\,\text{T}$ ($\chi_{\text{sat}} = (B_{\text{sat}} / B_0)^2$, where $B_0 = \sqrt{2 \mu_0 f_0 / w_{\text{pole}}}$):
+
+$$f_{\text{mag}}(g, I) = f_0 \min\!\left(\left(\frac{\max(I, 0)}{I_0} \frac{g_0}{g}\right)^2,\; \chi_{\text{sat}}\right), \tag{2a}$$
+
+$$\left(L_{\text{leak}} + L_{g0} \frac{g_0}{g}\right)\frac{dI}{dt} = V_{\text{total}} - R_c I + L_{g0} I \frac{g_0}{g^2} \frac{d\eta}{dt}, \qquad |V_{\text{total}} - R_c I_0| \le V_{\text{bus}}. \tag{2b}$$
+
+### 1.1 Crash times vs. closed-loop capture basin (`600 V` SiC bus)
+
+Integrating Eqs. (2a)–(2b) across the $14\,\text{km}$ D-deflector ($a_0 = 14{,}000\,\text{m/s}^2$, $f_0 = 42\,\text{kN/m}$, $g_0 = 1.0\,\text{mm}$, $w_{\text{pole}} = 0.10\,\text{m} \implies B_0 = 1.027\,\text{T}$, $L_{g0} = 0.1905\,\text{mH}$, $L_{\text{leak}} = 0.0495\,\text{mH}$, $I_0 = 210\,\text{A}$, $I_{\text{trim,max}} = 30\,\text{A}$) and the $6\,\text{km}$ Ambit ($a_0 = 32{,}667\,\text{m/s}^2$, $f_0 = 98\,\text{kN/m}$, $B_0 = 1.569\,\text{T}$ on $0.10\,\text{m}$ or $2.219\,\text{T}$ saturated on $0.05\,\text{m}$, $I_{\text{trim,max}} = 40\,\text{A}$) exposes two stark nonlinear asymmetries:
+
+| Plant ($g_0 = 1{,}000\,\mu\text{m}$) | $\chi_{\text{sat}}$ ($2\,\text{T}$) | $\chi_{\text{amp}}$ ($I_{\max}$) | $-100\,\mu\text{m}$ const-$I$ crash | $+100\,\mu\text{m}$ const-$I$ crash | Linear $\cosh$ estimate | $-100\,\mu\text{m}$ shorted-coil Lenz crash | Closed-loop **inward** capture basin | Closed-loop **outward** capture basin |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **D14 ($R_D = 14\,\text{km}$)** | $3.79$ | **$1.31$** | **$466.9\,\mu\text{s}$** | $659.2\,\mu\text{s}$ | $565.7\,\mu\text{s}$ | **$639.8\,\mu\text{s}$** | **$-560.1\,\mu\text{m}$** | **$+127.4\,\mu\text{m}$** |
+| **D6 Ambit ($R_D = 6\,\text{km}$)** | $1.62$ | **$1.26$** | **$361.3\,\mu\text{s}$** | $431.5\,\mu\text{s}$ | $370.3\,\mu\text{s}$ | **$416.2\,\mu\text{s}$** | **$-531.7\,\mu\text{m}$** | **$+103.0\,\mu\text{m}$** |
+
+1. **Passive Lenz flux-pinning slows inward crashes:** Clamping the H-bridge terminals ($V_{\text{trim}} = 0$) instead of holding constant current $I_0$ forces $I(g)$ down as $g \to 0$, stretching the $-100\,\mu\text{m}$ inward wall-impact time from $466.9\,\mu\text{s}$ to $639.8\,\mu\text{s}$ on D14 (and $2.20\times$ slower initial growth rate at small amplitude).
+2. **Severe outward capture-basin truncation ($\mathbf{+127.4\,\mu\text{m}}$ vs. $\mathbf{-560.1\,\mu\text{m}}$):** Moving inward ($\eta < 0$), cutting coil current to zero provides a full $+1.0\,a_0$ centrifugal restoring acceleration regardless of gap, bounded only by the $600\,\text{V}$ RL current ramp-down time. Moving outward ($\eta > 0$), maximum inward pull falls off as $(g_0/g)^2$: once $\eta$ crosses the **Earnshaw escape separatrix**
+   $$\eta_{\text{sep}} = g_0\big(\sqrt{\chi_{\text{eff}}} - 1\big) \qquad (+142.9\,\mu\text{m}\text{ on D14 at }\chi_{\text{eff}} = 1.31;\ +122.0\,\mu\text{m}\text{ on D6 at }\chi_{\text{eff}} = 1.26), \tag{3}$$
+   even maximum coil current cannot overcome $a_0$! Accounting for finite $600\,\text{V}$ RL current rise shrinks the recoverable outward basin to **$+127.4\,\mu\text{m}$** on D14 and **$+103.0\,\mu\text{m}$** on D6. Widening D14's outward basin to $+500\,\mu\text{m}$ requires raising peak bridge current headroom to $\chi \ge 2.25$ ($I_{\max} \ge 1.5 I_0$).
+
+---
+
+## 2. Exact Contiguous Failed-Coil Dropout Theorems ($M_{\max}$)
+
+Suppose $M$ contiguous D-magnet cells of pitch $a = 0.10\,\text{m}$ ($L = M a$, transit time $t_f = M a / v_r$) fail simultaneously while upstream/downstream healthy cells apply nonlinear recovery up to force ceiling $u = (I/I_0)^2 \in [0, \chi]$.
+
+### 2.1 Closed-form first-integral limits (OPEN vs. STUCK-ON)
+
+Let $s = g / g_0 = 1 + \eta / g_0$ denote the normalized gap:
+
+- **Theorem 1 (Contiguous OPEN dropout, $u = 0$ on $[0, t_f]$ then $u = \chi$):** Ballistic outward drift over $M$ dead cells reaches $s_1 = 1 + \frac{M^2 a^2}{2 R_D g_0}$ with kinetic energy $\frac{1}{2} w_1^2 = a_0 g_0 (s_1 - 1)$. Integrating $\ddot{s} = \frac{a_0}{g_0}(1 - \chi / s^2)$ under full downstream braking $u = \chi$ yields an exact quadratic for the turn-around crest $s_{\text{peak}}$:
+  $$s_{\text{peak}}^2 - \left(1 + \frac{\chi}{s_1}\right) s_{\text{peak}} + \chi = 0. \tag{4}$$
+  * **For $1 < \chi \le 4$:** Escape across the Earnshaw saddle $s_{\text{sep}} = \sqrt{\chi} \le 2$ occurs **before** outer-wall contact, requiring real roots below $\sqrt{\chi}$:
+    $$\frac{\eta_1}{g_0} \le \frac{(\sqrt{\chi} - 1)^2}{2\sqrt{\chi} - 1} \implies L_{\max,\text{open}}(\chi) = \sqrt{2 R_D g_0 \frac{(\sqrt{\chi} - 1)^2}{2\sqrt{\chi} - 1}}. \tag{5a}$$
+    *(At $\chi = 2$, constant-force linearisation predicts $\eta_1 / g_0 = 0.500$, overstating the true $1/g^2$ energy limit $0.0939$ by **$5.3\times$**!)*
+  * **For $\chi > 4$:** Outer-wall contact $s_{\text{peak}} = 2$ ($\eta = +g_0$) binds before the saddle, giving $\frac{\eta_1}{g_0} \le \frac{\chi - 2}{\chi + 2}$ (matching Eq. 5a continuously at $\chi = 4$, where $\eta_1 / g_0 = 1/3$).
+- **Theorem 2 (Contiguous STUCK-ON dropout, $u = \chi$ on $[0, t_f]$ then $u = 0$):** Inward acceleration under $u = \chi$ from $s = 1$ to $s_1 < 1$ followed by full downstream shutoff ($u = 0$, $\ddot{s} = +a_0 / g_0$) arrests at minimum normalized gap $s_{\text{min}} = \chi + 1 - \frac{\chi}{s_1}$. Inner-pole impact ($s_{\text{min}} \le 0$) is avoided **if and only if**
+  $$s_1 > \frac{\chi}{\chi + 1} \iff \eta_1 > -\frac{g_0}{\chi + 1}, \qquad L_{\max,\text{stuck}}(\chi) = v_r \sqrt{\frac{g_0}{2 a_0}} \int_{\frac{\chi}{\chi+1}}^{1} \sqrt{\frac{s}{(1 - s)(\chi - s)}}\,ds. \tag{5b}$$
+
+### 2.2 Verified dropout survival table (D14, D6, and 80 km Cruise Track)
+
+Implicit Euler–Bernoulli $EI_r \partial_x^4 \eta$ shifts D-deflector dropout limits by $< 1\,\mu\text{m}$ because the flexural boundary layer $\sqrt{EI_r / (m_r v_r^2)} = 6.53\,\text{mm} \ll 0.10\,\text{m}$, matching Eqs. (5a)–(5b) cell-for-cell:
+
+| Force ceiling $\chi$ | D14 OPEN $M_{\max}$ (analytical / PDE+EI / $71\,\mu\text{s}$ slew) | D14 STUCK $M_{\max}$ | D6 OPEN $M_{\max}$ (analytical / PDE+EI / $71\,\mu\text{s}$ slew) | D6 STUCK $M_{\max}$ | Feasibility against $I_{\max}$ & $B_{\text{sat}} = 2.0\,\text{T}$ |
+|---:|---:|---:|---:|---:|---|
+| **$1.3$** | **$6$** ($0.60\,\text{m}$) / **$6$** / **$6$** | **$50$** ($5.0\,\text{m}$) | **$4$** ($0.40\,\text{m}$) / **$4$** / **$5$** | **$32$** ($3.2\,\text{m}$) | **Feasible** on baseline D14 ($\chi_{\text{eff}} = 1.31$) & near D6 ($1.26$) |
+| **$1.5$** | **$9$** ($0.90\,\text{m}$) / **$9$** / **$8$** | **$39$** ($3.9\,\text{m}$) | **$6$** ($0.60\,\text{m}$) / **$6$** / **$5$** | **$26$** ($2.6\,\text{m}$) | Feasible on D14 & D6 ($0.10\,\text{m}$ pole) if $I_{\max}$ raised |
+| **$2.0$** | **$16$** ($1.60\,\text{m}$) / **$16$** / **$13$** | **$27$** ($2.7\,\text{m}$) | $10$ / $10$ / $8$ | $17$ | **Feasible on D14** ($\chi_{\text{sat}} = 3.79$); **blocked by $2\,\text{T}$ iron sat on D6!** |
+| **$3.0$** | **$24$** ($2.40\,\text{m}$) / **$24$** / **$21$** | **$17$** ($1.7\,\text{m}$) | $16$ / $16$ / $13$ | $11$ | **Feasible on D14**; blocked by iron sat on D6 |
+| **$4.0$** | $30$ ($3.00\,\text{m}$) / $30$ / $27$ | $13$ ($1.3\,\text{m}$) | $20$ / $19$ / $16$ | $8$ | Exceeds $2.0\,\text{T}$ saturation on both $0.10\,\text{m}$ poles |
+
+- **80 km Cruise Track ($2.0\,\text{m}$ cells, $g_0 = 10\,\text{mm}$, $T_s = 500\,\text{kN}$):** Under causal 1-neighbor material-velocity damping ($C_r v_r \partial_x z_r$), axial sheath tension $T_s$ bridges up to **$M_{\max} = 8$ contiguous OPEN cells ($16.0\,\text{m}$, peak sag $9.01\,\text{mm}$)** at $\chi = 2.0$ and **$10$ cells ($20.0\,\text{m}$, $9.96\,\text{mm}$)** at $\chi = 4.0$. Conversely, contiguous **STUCK-ON** track cells trigger a unilateral saturation / $1/g^2$ pull-in bottleneck after just **$1$ cell ($2.0\,\text{m}$)** because neighboring unipolar coils saturate at zero current once $\eta < -0.63\,\text{mm}$—making **independent hardware desat/overcurrent crowbars mandatory on every coil**.
+
+---
+
+## 3. Hypervelocity $7\,\text{t}$ Vehicle + Sled Bolus Transit ($V_p \in [0, 11]\,\text{km/s}$)
+
+In Lofstrom's Launch Loop (`AIAA-85-1368` §18, Eqs. 58–66), the vehicle+sled rides on the **moving iron rotor** (above the lower support track). Letting $+z$ be upward and $f_{\text{mag}} = (1 + \chi_{\text{Lof}}) f_0 \ge 0$ the attractive force between rotor and track:
+
+1. **Exact verification & reconciliation of Lofstrom's primary numbers:**
+   - Evaluating Eq. (65) at Lofstrom's sub-orbital worst speed $\beta = V_p / V_o = 0.658$ ($\alpha = 1.75, \mu = 2.0$) reproduces his Eq. (66) coefficient $0.007089 \approx 0.0071$ identically, giving $|\Delta z| = 6.04\,\text{mm}$ over $\Delta x = 397.5\,\text{m}$ at $\chi_{\text{Lof}} = -0.50$ (rounded by Lofstrom to `-0.5 cm` and `420 m`, or requiring $\chi_{\text{Lof}} = -0.604$ over $329.4\,\text{m}$ for a strict $5.00\,\text{mm}$ budget).
+   - At $V_p = 10.5\,\text{km/s}$ with $M_p = 5\,\text{t}$, $V_o = 7.5\,\text{km/s}$, and rigid-track mass ratio $\mu = 4.0 / 3.0 = 1.333$ (§13), Eq. (65) yields **$\chi_{\text{Lof}} = +35.5$** over $\Delta x = 31.2\,\text{m}$ ($t_{\text{rise}} = 1.49\,\text{ms}$) — matching Lofstrom's §18 *"a $\chi$ of 36 is needed... about 40 meters long"*; at $V_p = 11.0\,\text{km/s}$ ($\mu = 7.1/3.0$), the gap field-energy jump reaches **$\Delta U_{\text{gap}} = 28.6\,\text{J/m}$ in $1.74\,\text{ms}$**, reproducing §10's *"25 Joules per meter... in 2 milliseconds"* from first principles.
+
+2. **Full $7\,\text{t}$ bolus ($5\,\text{t}$ vehicle + $2\,\text{t}$ magnet sled) on an equatorial rotating Earth ($V_{\text{zero}} = 7{,}385.3\,\text{m/s}$, $m_s = 7.1\,\text{kg/m}$, $|\Delta z| \le 5.0\,\text{mm}$):**
+
+| Sled speed $V_p$ | Vertical load $F_{zp}$ | Required $\chi_{\text{Lof}}$ | Bolus length $\Delta x$ | Peak gap energy $U_{\text{gap}}$ | Raw reactive burst $P_{\text{raw}}$ | Stabilized Cerenkov wave drag $F_{\text{wave}}$ | Physical regime |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| **$100.0\,\text{m/s}$** | $+66.55\,\text{kN}$ | $-0.004$ | $348.4\,\text{m}$ | $0.68\,\text{J/m}$ | $0.00\,\text{kVA/m}$ | $0.4\,\text{N}$ | Subsonic wrt sheath $c_s = 265.4\,\text{m/s}$; $588\,\text{MN}$ rotor carries load |
+| **$265.4\,\text{m/s}$** | $+66.31\,\text{kN}$ | $-0.025$ | $341.4\,\text{m}$ | $0.67\,\text{J/m}$ | $0.00\,\text{kVA/m}$ | $1.0\,\text{N}$ | **Sheath Mach 1** ($V_p = \sqrt{T_s / m_s}$); damped smoothly by active control |
+| **$4{,}850.0\,\text{m/s}$** | $+36.21\,\text{kN}$ | **$-0.770$** | $277.4\,\text{m}$ | $0.15\,\text{J/m}$ | $0.02\,\text{kVA/m}$ | $2.5\,\text{N}$ | **Worst sub-orbital unloading** ($0.23 f_0$; unipolar fails above $M_{\text{tot}} = 8.0\,\text{t}$!) |
+| **$7{,}385.3\,\text{m/s}$** | **$0.00\,\text{kN}$** | $0.000$ | — | $0.68\,\text{J/m}$ | $0.00\,\text{kVA/m}$ | $0.0\,\text{N}$ | **Equatorial orbital zero-crossing** ($V_p + V_{\text{eq}} = V_{\text{orb}}$); lift reverses sign! |
+| **$9{,}000.0\,\text{m/s}$** | $-30.33\,\text{kN}$ | $+4.01$ | $98.9\,\text{m}$ | $3.39\,\text{J/m}$ | $0.50\,\text{kVA/m}$ | $5.3\,\text{N}$ | Super-orbital hold-down; vehicle requires attractive upper/trim poles |
+| **$10{,}500.0\,\text{m/s}$** | $-63.56\,\text{kN}$ | **$+38.83$** | $23.1\,\text{m}$ | **$26.93\,\text{J/m}$** | **$23.8\,\text{kVA/m}$** | $40.1\,\text{N}$ | **Nominal $10.5\,\text{km/s}$ release:** $39.8\times$ normal force over $1.10\,\text{ms}$ rise |
+| **$11{,}000.0\,\text{m/s}$** | $-75.72\,\text{kN}$ | **$+76.13$** | $14.3\,\text{m}$ | **$52.15\,\text{J/m}$** | **$79.4\,\text{kVA/m}$** | $68.8\,\text{N}$ | **High-energy $11\,\text{km/s}$ release:** **$2\times$ Lofstrom's $25\,\text{J/m}$ capacitor surge!** |
+
+*Bottom line:* Including the $2\,\text{t}$ magnet sled on an equatorial track makes Cerenkov wave drag negligible ($\le 69\,\text{N}$ vs. $210\,\text{kN}$ propulsion thrust), but pushes sub-orbital unloading to $77\%$ of the unipolar free-fall limit at $4.85\,\text{km/s}$ and **doubles** the $11\,\text{km/s}$ super-orbital field-energy surge to **$52.2\,\text{J/m}$** ($79.4\,\text{kVA/m}$)—reinforcing why the last $500\,\text{km}$ of launch track is dominated by DC-link pulse-capacitor mass and requires either long ($\ge 50\,\text{m}$) sleds, Lofstrom's cock-and-release mechanical counterweights, or inductive wave-propagation recovery.
