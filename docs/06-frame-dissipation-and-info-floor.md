@@ -55,3 +55,44 @@ Consequently no choice of finite passive **internal** losses stabilizes all suff
 
 The static coefficient $T-Q$ alone cannot prove this single-stream result: gyroscopic transport can give two real wave speeds for $T_{\rm crit}<T<Q$. There is a separate case if gas or a dashpot transfers momentum to an **external stationary bath** with finite nonzero common-translation coefficient $C$. On the slow branch $s=O(k^2)$ the summed equation becomes $Cs+(T-Q)k^2=o(k^2)$, giving growth for $T<Q$. Foundation stiffness, extra axial tension, or external reaction control changes the conclusion. At the stated tensions and without external stiffness, damping the gap cannot replace the long-wave reaction in [the distributed design](03-distributed-control.md).
 
+## 2. Information crossing a feedback cut
+
+On a periodic length $L$, take the finite-dimensional unstable subspace of the open plant. Uncertainty volume expands by $\exp(t\sum_{\Re s>0}\Re s)$ on that subspace. An ideal error-free digital channel at rate $R$ can distinguish at most $2^{Rt}$ histories. Bounded estimation/control uncertainty therefore requires $R\ge\sum(\Re s)_+/\ln2$. This is an infimum for the appropriate stabilizable, detectable plant and channel assumptions. It is a necessary cut bound if the remote actuator needs all unstable state information across that cut. With local sensing and local feedback, the traffic that must cross a particular neighbor link can be smaller. See [Nair and Evans](https://doi.org/10.1137/S0363012902402116) and [Tatikonda and Mitter](https://doi.org/10.1109/TAC.2004.831187).
+
+Modes $k_n=2\pi n/L$ are spaced by $2\pi/L$. For a real field each $k>0$ and $-k$ pair represents two real quadratures. Divide the sum by $L$ and take the large-period limit. On the band-limited cell plant of pitch $a$, the autonomous transition under ZOH is $e^{A(k)\Delta t}$, hence $\log_2|\lambda|=\Delta t\,\Re s/\ln 2$. This gives
+
+$$\mathcal I_{\min}=\frac1{\pi\ln2}\int_0^\infty\sum_j(\Re s_j(k))_+\,dk,\qquad
+I_{\rm cell}=\frac{a}{\pi\Delta t}\int_0^{\pi/a}\sum_j(\log_2|\lambda_j(k)|)_+\,dk.$$
+
+Input hold and delay affect stabilizability; the hold does not change the open autonomous eigenvalues. The second integral uses a spectral cell discretization with one resolved spatial band and local distributed bias physics. A coil averaging the *bias* flux over a finite footprint, subcell aliases, a resistive short or a powered current loop defines a different plant. Sensor noise, finite delay, uniform drift at zero frequency, fault identification and current/voltage authority are outside this pole-volume count.
+
+For a rigid rotor at $T_r=0$, $h=\alpha_{\rm eff}>0$, write $k_c=(h/B_r)^{1/4}$ and $\gamma=\sqrt{h/m_r}$. Advection shifts only frequency. Substitution $u=(k/k_c)^4$ in the unstable band gives
+
+$$\mathcal I_{\rm rigid}=\frac{\gamma k_c}{4\pi\ln2}\,\mathrm B(1/4,3/2),\qquad
+I_{\rm cell}=\frac{a\gamma k_c}{4\pi\ln2}\,\mathrm B_{\min(1,(\pi/(a k_c))^4)}(1/4,3/2),$$
+
+where the incomplete beta argument uses $\pi/(a k_c)$. Attenuating the slope by $\ell$ reduces this rate by $\ell^{3/4}$. A rigid repulsive guide with zero losses, or with losses satisfying §1, gives zero exponential rate.
+
+### Coupled spectra and results
+
+The calculations below use the [mechanical parameters of the dispersion model](../src/dispersion.py). D14 has the 1985 ribbon, D6 the 2009 tube. Both have a movable $3{,}000$ kg/m frame braced by $10^9$ N/m². Cruise and ORS have free sheaths, ORS with both rings acting on the same sheath. All four have $T_r=0$. There is no trim command, added damper or background electrical loss in this comparison. The electrical termination matters:
+
+- Fixed bias current gives slope $h=2 f_0/g_0$. At $R_c=V=0$, $\delta\lambda=L_0\delta I+I_0L'_0\eta$ is conserved. Eliminating current at fixed flux gives $h=(2f_0/g_0)L_{\rm leak}/L_0$ exactly. Allowing an independent initial flux perturbation adds a zero pole per winding and an offset force. Multiplying an already reduced slope by a second Lenz transfer function would count the same winding twice.
+- For repulsion use $h=-f_0/(0.05\,{\rm m})$. In both cases each stream and the sheath receive equal and opposite incremental forces $\pm h(z_j-z_s)$. With $\ell=0$, attractive flux pinning cancels the gap slope altogether. Free rotor and sheath modes decouple and the rate vanishes, including on the free spans. Clearance and neutral modes still require attention. Repulsion instead *locks* the longest waves and leaves a positive free-span rate.
+
+The [companion calculation](../src/frame_dissipation_info.py) isolates changes of root type before quadrature. It forms the single-stream quartic discriminant or the twin-stream cubic-in-$\omega^2$ discriminant and constant term, using rational coefficients. Bernstein subdivision brackets band edges, including very narrow high-$k$ flexural resonances. Beyond the upper cutoff the lab stiffness matrix is positive definite by diagonal dominance. Within each unstable interval the integrand sums the positive real parts of **all** eigenvalues of the material-velocity state matrix. The integration includes the Brillouin edge as a separate breakpoint. The last digits below describe this idealized beam model.
+
+Each entry is **bits/s/m · bits/s/cell**, with cell pitches $0.1,0.1,1,5$ m respectively. All attractive columns in this comparison use a common **1 mm** gap. The 50 mm repulsive column uses the same equilibrium load per stream.
+
+| Section | Unpinned | Flux 0.206 | Flux 0.05 | Flux 0.01 | Flux 0 | Repulsive |
+|---|---:|---:|---:|---:|---:|---:|
+| D14 | 45,874 · 4,587 | 14,027 · 1,403 | 4,851 · 485 | 1,451 · 145 | 0 · 0 | 0.00661 · 0.000661 |
+| D6 | 30,494 · 3,049 | 9,324 · 932 | 3,224 · 322 | 964 · 96.4 | 0 · 0 | 0.0235 · 0.00235 |
+| LL 80 km | 156.23 · 156.23 | 45.32 · 45.32 | 15.14 · 15.14 | 4.402 · 4.402 | 0 · 0 | 0.00975 · 0.00975 |
+| Birch 300 km | 117.55 · 495.51 | 36.02 · 180.09 | 12.47 · 62.35 | 3.733 · 18.67 | 0 · 0 | 0.00745 · 0.0373 |
+
+At the LL's native **10 mm** gap the corresponding attractive densities are 25.86, 7.655, 2.593, 0.7631 and 0 bits/s/m, also the per-cell numbers to this precision. For attraction at Birch's **50 mm** gap they are 6.276, 1.921, 0.6645, 0.1988 and 0 bits/s/m, or 31.38, 9.603, 3.322, 0.994 and 0 bits/s/cell. The repulsive rates for the braced D frames come from dynamics of the finite frame; the perfectly rigid calculation gives zero. High-$k$ predictions depend on extrapolating the beam model to those wavelengths.
+
+### Comparison with wire traffic
+
+[The distributed controller](03-distributed-control.md) serializes 75.6 Mb/s per D lane per direction, 7.56 Mb/s per cruise link and 0.97 Mb/s per ORS ring direction. Even unpinned D14 needs only 4.59 kb/s of ideal unstable-mode information per cell, about 1/16,500 of the D wire rate. Native unpinned LL needs 25.86 bits/s/cell against 7.56 million. Repulsive Birch needs 0.0373 bits/s/cell for its **joint** vertical plant against 970,000 bits/s on each directional link. At 1% leakage the D floor falls about 32-fold. Changing from 1 mm attraction to 50 mm repulsion cuts the LL vertical-channel floor from 156.23 to 0.00975 bits/s/m, about 16,000-fold. These ratios compare two budgets with different jobs. The wire carries fixed-size timestamped observations and commands on every deadline, including during quiet periods. The entropy integral charges only for expanding uncertainty. It cannot set a safe packet interval, supply reaction momentum, or deliver sled pulse power.
