@@ -191,12 +191,34 @@ def canonical_regimes() -> dict[str, LoopRegime]:
         omega_rl=0.0,
     )
 
+    # 4. Birch Partial Orbital Ring System (1983 Part II, Table 3, p. 119, Abemana-Canton)
+    # Two opposing cables in a balloon/Kevlar sheath, H_peak = 385 km, m_p = 0.25 kg/m, m_s = 0.073 kg/m
+    H_pors = 385_000.0
+    R_pors = R_EARTH + H_pors
+    birch_pors = LoopRegime(
+        name="Birch Partial Orbital Ring (PORS) — H=385 km apex (1983 Table 3)",
+        rho_r=0.20,          # Apex stretched cable density m_p / 1.25 ~ 0.20 kg/m per stream
+        rho_s=0.073,         # Stationary Kevlar/balloon/TTFLIM tube mass (Part II Eq. 41)
+        v_r=3_780.0 / (1.25 ** 0.5),  # ~3,381 m/s apex stream speed
+        B_r=50.0,            # 1 cm braided Al cable
+        B_s=500.0,           # 10 cm Kevlar pressurized tube
+        T_r=0.0,
+        T_s=2.0e4,           # Balloon longitudinal strength up to 4e4 N (Part II p. 120)
+        g_0=0.007,           # ~7 mm radial clearance inside 2.9 cm ID tube
+        f_0=0.70,            # Supporting stationary tube weight per stream
+        alpha_gap=-0.70 / 0.007,  # Repulsive eddy-current / superconducting levitation
+        R_c=R_pors,
+        twin_counter=True,
+        omega_rl=0.0,
+    )
+
     return {
         "ll_track_2009": ll_track_2009,
         "ll_track_1985": ll_track_1985,
         "ll_deflector_1985": ll_deflector_1985,
         "ll_ambit_2022": ll_ambit_2022,
         "birch_ors": birch_ors,
+        "birch_pors": birch_pors,
     }
 
 
@@ -244,6 +266,7 @@ def dispersion_roots_single_stream(
     Re(s) > 0 is unstable, and omega = -i * s) and returns omega sorted by growth rate
     sigma = -Im(omega) = Re(s) descending.
     """
+    assert not reg.twin_counter, "Use dispersion_roots_twin_ring for twin_counter=True regimes"
     if ctrl is None:
         ctrl = LocalController()
 
@@ -378,7 +401,9 @@ def max_growth_rate(
     """Return (max_sigma, argmax_k, sigma_curve) across k_grid."""
     sigmas = np.empty_like(k_grid, dtype=np.float64)
     for idx, kv in enumerate(k_grid):
-        if reg.twin_counter and ctrl is None:
+        if reg.twin_counter:
+            if ctrl is not None and ctrl != LocalController():
+                raise ValueError("Active LocalController on twin_counter requires twin-channel solver")
             om = dispersion_roots_twin_ring(reg, float(kv))
         else:
             om = dispersion_roots_single_stream(reg, float(kv), ctrl)
