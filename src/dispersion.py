@@ -18,6 +18,7 @@ Convention: waves vary as exp(i * (omega * t - k * x)).
 from __future__ import annotations
 
 from dataclasses import dataclass
+import cmath
 import math
 import numpy as np
 
@@ -158,15 +159,15 @@ def canonical_regimes() -> dict[str, LoopRegime]:
     )
 
     # 3. Birch Continuous-Skyhook Orbital Ring (1982 Part I, Table 8, p. 485)
+    # Note (3) on Table 8 states that the tabulated force 2.5e4 N/m is per SINGLE orbital ring!
     H_ors = 300_000.0
     R_ors = R_EARTH + H_ors
-    g_ors = G_STD * (R_EARTH / R_ors) ** 2  # 8.942 m/s^2
+    g_ors = G_STD * (R_EARTH / R_ors) ** 2  # 8.945 m/s^2
     rho_r_ors = 7_900.0                     # per ring (1 m radius, rho=2500 kg/m^3)
     rho_s_ors = 2_500.0                     # geosynchronous skyhook ring
-    f_support_total = 2.5e4                 # N/m total support load from twin rings
-    # Equilibrium: 2 * rho_r * V0^2 / R_ors = 2 * rho_r * g_ors + f_support_total
-    v0_ors = math.sqrt(R_ors * (2.0 * rho_r_ors * g_ors + f_support_total) / (2.0 * rho_r_ors))
-    f0_per_ring = 0.5 * f_support_total
+    f0_per_ring = 2.5e4                     # N/m per single orbital ring (Table 8, Note 3)
+    # Equilibrium: 2 * rho_r * V0^2 / R_ors = 2 * rho_r * g_ors + 2 * f0_per_ring
+    v0_ors = math.sqrt(R_ors * (g_ors + f0_per_ring / rho_r_ors))  # 8,992.8 m/s
     g0_ors = 0.05                           # z_0 = 5.0e-2 m (Table 8)
     # Braided slag/steel/Al ring has low bending stiffness (Birch Part II p. 117);
     # even if treated as solid steel cylinder equivalent of 1e-2 m^2 steel at r=0.5 m:
@@ -184,7 +185,7 @@ def canonical_regimes() -> dict[str, LoopRegime]:
         T_s=0.0,
         g_0=g0_ors,
         f_0=f0_per_ring,
-        alpha_gap=-f0_per_ring / g0_ors,  # Repulsive superconducting levitation (restoring!)
+        alpha_gap=-f0_per_ring / g0_ors,  # Repulsive superconducting levitation (-5.0e5 N/m^2)
         R_c=R_ors,
         twin_counter=True,
         omega_rl=0.0,
@@ -218,15 +219,18 @@ class LocalController:
 
     K_p: float = 0.0         # Proportional gap stiffness [N/m^2]
     K_d: float = 0.0         # Eulerian gap-rate damping [N*s/m^2]
-    K_adv: float = 0.0       # Spatial gap-slope term v_r * d(eta)/dx [N/m^2 per unit slope/v_r]
+    K_adv: float = 0.0       # Spatial gap-slope term v_r * d(eta)/dx [N*s/m^2]
+    K_adv_s: float = 0.0     # Sheath tilt compensation v_r * d(z_s)/dx so K_adv=K_adv_s=K_d gives D_t z_r - d_t z_s
     K_curv_eta: float = 0.0  # Local gap-curvature stiffness -d^2(eta)/dx^2 [N]
-    K_s: float = 0.0         # Absolute Earth-frame sheath position stiffness [N/m^2]
-    C_s: float = 0.0         # Inertial sheath velocity damping [N*s/m^2]
+    lead_dist: float = 0.0   # Upstream sensor lookahead distance ell_lead [m] (multiplies command by exp(+i*k*ell_lead))
+    K_s: float = 0.0         # Absolute Earth-frame sheath position term in +f_c [N/m^2]
+    C_s: float = 0.0         # Inertial sheath velocity term in +f_c [N*s/m^2] (C_s < 0 damps sheath if rotor stiff)
     K_curv_s: float = 0.0    # Sheath bending-strain feedback -d^2(z_s)/dx^2 [N]
-    C_curv_s: float = 0.0    # Lofstrom 'Stability' curvature-rate damping d_t d_x^2 z_s [N*s]
+    C_curv_s: float = 0.0    # Curvature-rate term in +f_c [N*s]
     voltage_mode: bool = False
-    omega_actuator: float = 2.0e4  # Closed current-loop actuator corner [rad/s]
-    tau_delay: float = 0.0         # Digital sensing + switching transport delay [s]
+    passive_short: bool = False    # True: v'_c = 0 passive shorted coil with corner reg.omega_rl
+    omega_actuator: float = 2.0e4  # Closed current-loop pole (R'_c + R_f)/L'_c [rad/s] when voltage_mode=True
+    tau_delay: float = 0.0         # Digital sensing + switching command delay [s]
 
 
 def dispersion_roots_single_stream(
@@ -262,20 +266,21 @@ def dispersion_roots_single_stream(
     ], dtype=np.complex128)
 
     # Commanded force polynomials N_rs(s), N_s(s):
-    #   f_cmd = N_rs(s) * eta + N_s(s) * z_s
-    # Note i*omega = s, -i*k*v_r = -ikv:
-    N_rs = np.array([
+    #   f_cmd = exp(+i*k*lead_dist) * [N_rs(s) * eta + N_s(s) * z_s]
+    # Note i*omega = s, d/dx -> -i*k, so v_r * d/dx -> -ikv:
+    phase_lead = cmath.exp(1j * k * ctrl.lead_dist) if ctrl.lead_dist != 0.0 else 1.0 + 0.0j
+    N_rs = phase_lead * np.array([
         ctrl.K_d,
         ctrl.K_p - ikv * ctrl.K_adv + ctrl.K_curv_eta * (k ** 2),
     ], dtype=np.complex128)
 
-    N_s = np.array([
+    N_s = phase_lead * np.array([
         ctrl.C_s + ctrl.C_curv_s * (k ** 2),
-        ctrl.K_s + ctrl.K_curv_s * (k ** 2),
+        ctrl.K_s - ikv * ctrl.K_adv_s + ctrl.K_curv_s * (k ** 2),
     ], dtype=np.complex128)
 
     # Delay rational Pade(2,2): exp(-tau * s) ~ (1 - tau*s/2 + tau^2*s^2/12) / (1 + tau*s/2 + tau^2*s^2/12)
-    if ctrl.tau_delay > 0.0:
+    if ctrl.tau_delay > 0.0 and not ctrl.passive_short:
         td = ctrl.tau_delay
         num_d = np.array([(td ** 2) / 12.0, -0.5 * td, 1.0], dtype=np.complex128)
         den_d = np.array([(td ** 2) / 12.0, +0.5 * td, 1.0], dtype=np.complex128)
@@ -283,24 +288,25 @@ def dispersion_roots_single_stream(
         num_d = np.array([1.0], dtype=np.complex128)
         den_d = np.array([1.0], dtype=np.complex128)
 
-    # Actuator denominator D_act(s) and effective K_rs(s) = Num_Krs / Den_all:
-    if ctrl.voltage_mode:
-        # First-order closed current loop 1 / (1 + s / omega_actuator) PLUS physical
-        # flux-pinning back-EMF when actuator saturates or rolls off:
-        # Specifically, in Eq. (15) with voltage gain G = (L'_c * omega_act / K_i) * f_cmd
-        # and R'_c / L'_c = omega_rl:
-        #   f_c(s) = [omega_act * exp(-tau*s) * f_cmd - s * alpha_0_mag * eta] / (s + omega_rl + omega_act * exp(-tau*s) * loop_flag)
-        # Standard voltage-driven RL coil (v'_c = (R'_c / K_i) * G_v * exp(-tau*s) * f_cmd,
-        # scaled so DC gain at s=0 equals f_cmd, with coil electrical pole omega_act = R_eff / L'_c):
-        #   (L'_c * s + R_eff) i_c + K_i * s * eta = (R_eff / K_i) * exp(-tau*s) * f_cmd
-        # Using K_i^2 / L'_c = |alpha_gap|:
+    # Exact Faraday / Lenz coil circuit Eq. (10c):
+    #   (L'_c * s + R'_c) * i_c - K_i * s * eta = v'_c
+    # With undelayed proportional current loop R_f * i_c and delayed force command H(s) * F_cmd:
+    #   v'_c = (L'_c * w_act / K_i) * H(s) * F_cmd - R_f * i_c,   where w_act = (R'_c + R_f) / L'_c
+    # Using K_i^2 / L'_c = |alpha_gap|, f_c = K_i * i_c becomes:
+    #   f_c(s) = [w_act * H(s) * F_cmd + |alpha_gap| * s * eta] / (s + w_act)
+    # Note the POSITIVE +|alpha_gap| * s * eta Lenz flux-pinning back-EMF term!
+    if ctrl.passive_short:
+        w_rl = reg.omega_rl
+        alpha_mag = abs(reg.alpha_gap)
+        Den = np.array([1.0, w_rl], dtype=np.complex128)
+        Num_Krs = np.array([+alpha_mag, 0.0], dtype=np.complex128)
+        Num_Ks = np.array([0.0], dtype=np.complex128)
+    elif ctrl.voltage_mode:
         w_act = ctrl.omega_actuator
         alpha_mag = abs(reg.alpha_gap)
-        # Denominator: (s + w_act) * den_d(s)
         Den = np.polymul(np.array([1.0, w_act], dtype=np.complex128), den_d)
-        # K_rs(s) = [w_act * num_d(s) * N_rs(s) - alpha_mag * s * den_d(s)] / Den(s)
         term1 = np.polymul(w_act * num_d, N_rs)
-        term2 = np.polymul(np.array([-alpha_mag, 0.0], dtype=np.complex128), den_d)
+        term2 = np.polymul(np.array([+alpha_mag, 0.0], dtype=np.complex128), den_d)
         Num_Krs = np.polyadd(term1, term2)
         Num_Ks = np.polymul(w_act * num_d, N_s)
     else:
@@ -411,6 +417,13 @@ def verify_analytical_identities() -> None:
     tau_ll0 = 1.0 / float(np.max(-om_ll0.imag))
     assert abs(tau_ll0 - tau_track_free_exact) < 1e-9, (tau_ll0, tau_track_free_exact)
 
+    # 3b. Verify passive Lenz flux-pinning on shorted resistive coil (s^2 * (s + w_rl) = gamma^2 * w_rl)
+    om_short0 = dispersion_roots_single_stream(ll, k=0.0, ctrl=LocalController(passive_short=True))
+    sig_short0 = float(np.max(-om_short0.imag))
+    gamma0_sq = (1.0 / tau_track_free_exact) ** 2
+    assert abs((sig_short0 ** 2) * (sig_short0 + ll.omega_rl) - gamma0_sq * ll.omega_rl) < 1e-6
+    assert sig_short0 < 1.0 / tau_track_free_exact  # 52.915 s^-1 < 80.647 s^-1
+
     # 4. Verify Impossibility Theorem (Eq. 27): ANY pure gap PD controller (K_s = 0, K_p > alpha_0)
     #    leaves the long-wavelength Paidoussis-Kelvin-Helmholtz growth rate UNCHANGED!
     pd_gap_only = LocalController(K_p=5.0 * ll.alpha_gap, K_d=2000.0)
@@ -435,13 +448,18 @@ def verify_analytical_identities() -> None:
     sig_mid = float(np.max(-dispersion_roots_single_stream(ll, k_mid, const_ctrl).imag))
     assert sig_mid > 10.0, f"Expected mid-band instability, got {sig_mid}"
 
-    # 6. Verify Birch Orbital Ring soft-suspension isolation at short wavelengths (1 km)
-    #    AND standing-wave (Re(omega)=0) exponential blowup at long wavelengths (100 km > lambda_iso ~ 9.4 km)!
+    # 6. Verify Birch Orbital Ring four-regime spectrum (Table 8 Note 3: f_0 = 25 kN/m per ring):
+    #    - 1 km: soft-suspension isolated (6 real frequencies)
+    #    - 2.13 km: oscillatory resonant quartet (Re(omega) != 0, sigma ~ 4.37 s^-1)
+    #    - 5 km: intermediate real window (6 real frequencies)
+    #    - 100 km: standing-wave buckling branch (Re(omega) == 0, sigma ~ 0.52 s^-1)
     ors = regs["birch_ors"]
-    om_ors_1km = dispersion_roots_twin_ring(ors, 2.0 * math.pi / 1_000.0)
-    assert float(np.max(-om_ors_1km.imag)) < 1e-9, f"1 km should be isolated by soft gap: {om_ors_1km}"
+    assert float(np.max(-dispersion_roots_twin_ring(ors, 2.0 * math.pi / 1_000.0).imag)) < 1e-9
+    om_ors_osc = dispersion_roots_twin_ring(ors, 2.0 * math.pi / 2_131.0)
+    assert float(np.max(-om_ors_osc.imag)) > 4.3 and abs(om_ors_osc[0].real) > 15.0
+    assert float(np.max(-dispersion_roots_twin_ring(ors, 2.0 * math.pi / 5_000.0).imag)) < 1e-9
 
-    k_ors = 2.0 * math.pi / 100_000.0  # 100 km wavelength (well inside k < omega_susp / V_0)
+    k_ors = 2.0 * math.pi / 100_000.0  # 100 km wavelength
     om_ors = dispersion_roots_twin_ring(ors, k_ors)
     unstable_ors = om_ors[0]
     sigma_ors_asymp = math.sqrt(2.0 * ors.rho_r / (2.0 * ors.rho_r + ors.rho_s)) * ors.v_r * k_ors
