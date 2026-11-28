@@ -63,16 +63,16 @@ Implicit Euler–Bernoulli $EI_r \partial_x^4 \eta$ shifts D-deflector dropout l
 
 ### 2.3 Cruise faults on the 10 mm attractive track
 
-The fault occupies $M$ adjacent 2 m cells on the 1.6 km local model of the 80 km-altitude track. The steady equations use $m_r v_r^2 z_r''+B_r z_r=-\delta f$ and $-T_s z_s+B_s z_s+9m_s z_s=\delta f$. Healthy cells smoothly limit $f_0+K\eta+C_r v_r z_r'$ to $[0,\chi f_0]$, with $K=16 f_0/g_0$, $C_r=1.6\sqrt{m_rK}$ and $T_s=500$ kN. Failed cells have force $u f_0$ for OPEN or $u f_0/(1+\eta/g_0)^2$ for STUCK. Here $\chi$ limits **current squared at nominal gap** in a stuck cell. The fault law extrapolates unsaturated reluctance up to contact. An independent field ceiling or current trip would change it.
+The fault occupies $M$ adjacent 2 m cells on the 1.6 km local model of the 80 km-altitude track. The steady equations use $m_r v_r^2 \partial_x^2 z_r+B_r\partial_x^4 z_r=-\delta f$ and $-T_s\partial_x^2 z_s+B_s\partial_x^4 z_s+9m_s z_s=\delta f$. Healthy cells smoothly limit $f_0+K\eta+C_r v_r z_r'$ to $[0,\chi f_0]$, with $K=16 f_0/g_0$, $C_r=1.6\sqrt{m_rK}$ and $T_s=500$ kN. Failed cells have force $u f_0$ for OPEN or $u f_0/(1+\eta/g_0)^2$ for STUCK. Here $\chi$ limits **current squared at nominal gap** in a stuck cell. The fault law extrapolates unsaturated reluctance up to contact. An independent field ceiling or current trip would change it.
 
 | Fault drive | Last clear static equilibrium | What happens next |
 |---|---:|---|
-| OPEN, $1	o0$, $\chi=2$ | 8 cells, peak 9.009 mm | Branch reaches the outer wall at 9 cells |
-| OPEN, $1	o0$, $\chi=4$ | 10 cells, peak 9.962 mm | Branch reaches the outer wall at 11 cells |
-| STUCK, $1	o2$ | **1 cell**, peak 0.546 mm | 2-cell branch folds at $u=1.93556$, peak closure 1.781 mm |
-| STUCK, $1	o4$ | **0 cells** | 1-cell branch folds at $u=3.25448$, closure 2.251 mm |
+| OPEN, $1\to0$, $\chi=2$ | 8 cells, peak 9.009 mm | Branch reaches the outer wall at 9 cells |
+| OPEN, $1\to0$, $\chi=4$ | 10 cells, peak 9.962 mm | Branch reaches the outer wall at 11 cells |
+| STUCK, $1\to2$ | **1 cell**, peak 0.546 mm | 2-cell branch folds at $u=1.93556$, peak closure 1.781 mm |
+| STUCK, $1\to4$ | **0 cells** | 1-cell branch folds at $u=3.25448$, closure 2.251 mm |
 
-The continuation follows the equilibrium starting at $u=1$. Using the middle cell's gap as a continuation coordinate lets the drive turn around. Both the fixed-drive Jacobian determinant and $du/d\eta_{m center}$ change sign. The bordered equations locate the stationary drive on that branch. A fold occurs with clearance still available. Failed Newton steps are retried and an exhausted solve reports **unresolved**. Only a converged state or a transient trajectory establishes a wall crossing.
+The continuation follows the equilibrium starting at $u=1$. Using the middle cell's gap as a continuation coordinate lets the drive turn around. Both the fixed-drive Jacobian determinant and $du/d\eta_{\rm center}$ change sign. The bordered equations locate the stationary drive on that branch. A fold occurs with clearance still available. Failed Newton steps are retried and an exhausted solve reports **unresolved**. Only a converged state or a transient trajectory establishes a wall crossing.
 
 For an independent sudden-fault check, the time solver advects fresh rotor into the domain, advances material transverse velocity and sheath velocity, and applies the same elastic and magnetic laws. The temporal realization uses $C_r(D_t z_r-\dot z_s)$ and a sheath foundation damper $4.8m_s\dot z_s$. At steady state this gives the same rate term as the BVP. At 1 m mesh resolution, $(M,\chi)=(1,2)$ stays clear for 3 s, peaks at 5.428 mm and ends at 0.418 mm. At $(2,2)$ and $(1,4)$ actual inner-wall crossings occur at 86.5 and 47.3 ms. At 0.5 m the corresponding contact times are 94.9 and 50.6 ms. The boundary conditions (incoming rotor for the IVP, fixed ends for the BVP) and cell-edge discretization affect peak values. These runs distinguish the existence of a static branch, finite-time excursion, and infinite-time stability.
 
