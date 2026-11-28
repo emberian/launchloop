@@ -61,7 +61,22 @@ Implicit Euler–Bernoulli $EI_r \partial_x^4 \eta$ shifts D-deflector dropout l
 | **$3.0$** | **$24$** ($2.40\,\text{m}$) / **$24$** / **$21$** | **$17$** ($1.7\,\text{m}$) | $16$ / $16$ / $13$ | $11$ | **Feasible on D14**; blocked by iron sat on D6 |
 | **$4.0$** | $30$ ($3.00\,\text{m}$) / $30$ / $27$ | $13$ ($1.3\,\text{m}$) | $20$ / $19$ / $16$ | $8$ | Exceeds $2.0\,\text{T}$ saturation on both $0.10\,\text{m}$ poles |
 
-- **80 km Cruise Track ($2.0\,\text{m}$ cells, $g_0 = 10\,\text{mm}$, $T_s = 500\,\text{kN}$):** Under causal 1-neighbor material-velocity damping ($C_r v_r \partial_x z_r$), axial sheath tension $T_s$ bridges up to **$M_{\max} = 8$ contiguous OPEN cells ($16.0\,\text{m}$, peak sag $9.01\,\text{mm}$)** at $\chi = 2.0$ and **$10$ cells ($20.0\,\text{m}$, $9.96\,\text{mm}$)** at $\chi = 4.0$. Conversely, contiguous **STUCK-ON** track cells trigger a unilateral saturation / $1/g^2$ pull-in bottleneck after just **$1$ cell ($2.0\,\text{m}$)** because neighboring unipolar coils saturate at zero current once $\eta < -0.63\,\text{mm}$—making **independent hardware desat/overcurrent crowbars mandatory on every coil**.
+### 2.3 Cruise faults on the 10 mm attractive track
+
+The fault occupies $M$ adjacent 2 m cells on the 1.6 km local model of the 80 km-altitude track. The steady equations use $m_r v_r^2 z_r''+B_r z_r=-\delta f$ and $-T_s z_s+B_s z_s+9m_s z_s=\delta f$. Healthy cells smoothly limit $f_0+K\eta+C_r v_r z_r'$ to $[0,\chi f_0]$, with $K=16 f_0/g_0$, $C_r=1.6\sqrt{m_rK}$ and $T_s=500$ kN. Failed cells have force $u f_0$ for OPEN or $u f_0/(1+\eta/g_0)^2$ for STUCK. Here $\chi$ limits **current squared at nominal gap** in a stuck cell. The fault law extrapolates unsaturated reluctance up to contact. An independent field ceiling or current trip would change it.
+
+| Fault drive | Last clear static equilibrium | What happens next |
+|---|---:|---|
+| OPEN, $1	o0$, $\chi=2$ | 8 cells, peak 9.009 mm | Branch reaches the outer wall at 9 cells |
+| OPEN, $1	o0$, $\chi=4$ | 10 cells, peak 9.962 mm | Branch reaches the outer wall at 11 cells |
+| STUCK, $1	o2$ | **1 cell**, peak 0.546 mm | 2-cell branch folds at $u=1.93556$, peak closure 1.781 mm |
+| STUCK, $1	o4$ | **0 cells** | 1-cell branch folds at $u=3.25448$, closure 2.251 mm |
+
+The continuation follows the equilibrium starting at $u=1$. Using the middle cell's gap as a continuation coordinate lets the drive turn around. Both the fixed-drive Jacobian determinant and $du/d\eta_{m center}$ change sign. The bordered equations locate the stationary drive on that branch. A fold occurs with clearance still available. Failed Newton steps are retried and an exhausted solve reports **unresolved**. Only a converged state or a transient trajectory establishes a wall crossing.
+
+For an independent sudden-fault check, the time solver advects fresh rotor into the domain, advances material transverse velocity and sheath velocity, and applies the same elastic and magnetic laws. The temporal realization uses $C_r(D_t z_r-\dot z_s)$ and a sheath foundation damper $4.8m_s\dot z_s$. At steady state this gives the same rate term as the BVP. At 1 m mesh resolution, $(M,\chi)=(1,2)$ stays clear for 3 s, peaks at 5.428 mm and ends at 0.418 mm. At $(2,2)$ and $(1,4)$ actual inner-wall crossings occur at 86.5 and 47.3 ms. At 0.5 m the corresponding contact times are 94.9 and 50.6 ms. The boundary conditions (incoming rotor for the IVP, fixed ends for the BVP) and cell-edge discretization affect peak values. These runs distinguish the existence of a static branch, finite-time excursion, and infinite-time stability.
+
+There is no controller-independent one-cell survival rating. For example, omitting $-C_r\dot z_s$ leaves the BVP identical, but the sudden $(1,2)$ fault on the 1 m grid excites a downstream wave which reaches a wall 648 m away after 269.5 ms. The static limit is **one cell at twice bias and zero at four times bias** under the stated laws. Under the relative-rate transient realization the same counts pass the finite-horizon test. The numerical model does not set a component trip rating without a measured force ceiling, sensor/drive response and track boundary design.
 
 ---
 

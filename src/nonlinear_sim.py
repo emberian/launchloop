@@ -32,7 +32,7 @@ from dataclasses import dataclass
 import math
 import numpy as np
 from scipy.integrate import quad, solve_ivp
-from scipy.optimize import root
+from scipy.optimize import brentq
 from scipy.sparse import diags, eye as speye
 from scipy.sparse.linalg import spsolve
 
@@ -418,145 +418,220 @@ def max_survivable_cells_pde(
 
 
 def track_dropout_bvp(
-    M_fail: int,
-    chi: float,
-    mode: str,
-    T_s: float = 5.0e5,
-    EI_s: float = 5.02e4,
-    g_0: float = 0.010,
-    pitch: float = 2.0,
-) -> dict[str, float | bool]:
-    """Steady coupled rotor-sheath nonlinear 1/g^2 BVP solved by damped sparse Newton.
+    M_fail: int, chi: float, mode: str, T_s: float = 5.0e5, EI_s: float = 5.02e4,
+    g_0: float = 0.010, pitch: float = 2.0,
+) -> dict:
+    """Continue the static fault drive from bias, using center displacement through a fold.
 
-    For `mode == 'frozen'` (servo dead with bias held at u = 1), also tests whether a 0.5 mm
-    entry perturbation grows or decays across the unstabilized negative-spring fault window!
+    ok=None means unresolved. A tangent reversal and opposite Jacobian determinants
+    distinguish a saddle-node from a Newton failure. Wall events use converged states.
     """
-    m_r, v_r, EI_r = 3.0, 14_000.0, 2.51e4
-    m_s = 7.1
-    f_0 = 68.58
-    dx = pitch
-    n = 800
-    i0 = n // 2 - M_fail // 2
-    i1 = i0 + M_fail
-    fail = np.zeros(n, dtype=bool)
-    fail[i0:i1] = True
+    from scipy.sparse import bmat, csc_matrix
+    from scipy.sparse.linalg import splu
+    from scipy.special import expit
 
-    K_gap = 8.0 * (2.0 * f_0 / g_0)
-    mu_red = (m_r * m_s) / (m_r + m_s)
-    C_r = 2.0 * 0.80 * math.sqrt(K_gap * m_r)
-    k_ext = m_s * (3.0 ** 2)
-
-    # Causal 1-neighbor upwind derivative for rotor material velocity w = v_r * d(zr)/dx:
-    # (Using d(eta)/dx instead injects circulatory -C*v_r*d(zs)/dx flutter into the sheath!)
-    D1_up = diags([-1.0, 1.0], [-1, 0], shape=(n, n), format="csc") / dx
-    D2 = diags([1.0, -2.0, 1.0], [-1, 0, 1], shape=(n, n), format="csc") / (dx ** 2)
-    D4 = diags([1.0, -4.0, 6.0, -4.0, 1.0], [-2, -1, 0, 1, 2], shape=(n, n), format="csc") / (dx ** 4)
-    L_r = (m_r * (v_r ** 2)) * D2 + EI_r * D4
-    L_s = -T_s * D2 + EI_s * D4 + k_ext * speye(n, format="csc")
-
+    mr, ms, v, br, f0 = 3., 7.1, 14_000., 2.51e4, 68.58
+    kg = 16*f0/g_0
+    cr = 1.6*math.sqrt(kg*mr)
     if mode == "frozen":
-        L_fault = M_fail * pitch
-        tau_gap = math.sqrt(mu_red * g_0 / (2.0 * f_0))
-        amp_factor = math.cosh(L_fault / (v_r * tau_gap))
-        eta_exit = 0.001 * amp_factor
-        f_req_ratio = 1.0 + (K_gap * eta_exit) / f_0
-        return {
-            "ok": (eta_exit < 0.5 * g_0) and (f_req_ratio <= chi),
-            "peak_gap_mm": eta_exit * 1.0e3,
-            "amp_factor": amp_factor,
-        }
+        tau = math.sqrt((mr*ms/(mr+ms))*g_0/(2*f0))
+        amp = math.cosh(M_fail*pitch/(v*tau))
+        eta = .001*amp
+        return dict(ok=eta < .5*g_0 and f0+kg*eta <= chi*f0, peak_gap_mm=eta*1e3,
+                    amp_factor=amp, status="entry-offset estimate")
+    if mode not in ("open", "stuck") or chi <= 1 or not 0 < M_fail < 790:
+        raise ValueError("Expected an open/stuck fault in the interior and chi > 1")
 
-    from scipy.sparse import bmat
-    zr = np.zeros(n)
-    zs = np.zeros(n)
-    converged = False
-    for _it in range(45):
-        eta = zr - zs
-        if float(np.min(g_0 + eta)) <= 2.0e-4 * g_0:
-            # Crossed nonlinear 1/g^2 pull-in fold into inner pole contact:
-            return {"ok": False, "peak_gap_mm": g_0 * 1.0e3, "zr_peak_mm": 0.0, "zs_peak_mm": g_0 * 1.0e3}
-        g = g_0 + eta
-        d1_zr = D1_up @ zr
-        f_raw = f_0 + K_gap * eta + C_r * v_r * d1_zr
-        # Overflow-safe C^infinity smooth boxclamp on [0, chi * f_0] with transition width eps_f = 0.05 * f_0:
-        eps_f = 0.05 * f_0
-        u_lo = f_raw / eps_f
-        u_hi = (f_raw - chi * f_0) / eps_f
-        sp_lo = np.maximum(u_lo, 0.0) + np.log1p(np.exp(-np.abs(u_lo)))
-        sp_hi = np.maximum(u_hi, 0.0) + np.log1p(np.exp(-np.abs(u_hi)))
-        sig_lo = np.where(u_lo >= 0.0, 1.0 / (1.0 + np.exp(-np.clip(u_lo, -60.0, 60.0))), np.exp(np.clip(u_lo, -60.0, 60.0)) / (1.0 + np.exp(np.clip(u_lo, -60.0, 60.0))))
-        sig_hi = np.where(u_hi >= 0.0, 1.0 / (1.0 + np.exp(-np.clip(u_hi, -60.0, 60.0))), np.exp(np.clip(u_hi, -60.0, 60.0)) / (1.0 + np.exp(np.clip(u_hi, -60.0, 60.0))))
-        f_mag = eps_f * (sp_lo - sp_hi)
-        d_smooth = sig_lo - sig_hi
-        df_deta = np.where(~fail, d_smooth * K_gap, 0.0)
-        df_dr1 = np.where(~fail, d_smooth * C_r * v_r, 0.0)
-        if mode == "open":
-            f_mag[fail] = 0.0
-        elif mode == "stuck":
-            f_mag[fail] = chi * f_0 * ((g_0 / g[fail]) ** 2)
-            df_deta[fail] = -2.0 * chi * f_0 * (g_0 ** 2) / (g[fail] ** 3)
+    # Eliminate the four fixed boundary nodes of the original 800-node mesh.
+    n = 796
+    fail = np.zeros(n, bool)
+    mid = n//2
+    fail[mid-M_fail//2:mid-M_fail//2+M_fail] = True
+    def stencil(values, offsets, order):
+        return diags(values, offsets, shape=(n,n), format="csc") / pitch**order
+    d1 = stencil([-1.,1.], [-1,0], 1)
+    d2 = stencil([1.,-2.,1.], [-1,0,1], 2)
+    d4 = stencil([1.,-4.,6.,-4.,1.], [-2,-1,0,1,2], 4)
+    lr = mr*v*v*d2 + br*d4
+    ls = -T_s*d2 + EI_s*d4 + ms*9*speye(n)
+    center = np.zeros(2*n+1)
+    center[mid], center[n+mid] = 1., -1.
+    border = csc_matrix(center[None,:])
+    target = chi if mode == "stuck" else 0.
+    direction = -1 if mode == "stuck" else 1
+    # Displacements scaled by g0, forces by f0. Last component is the fault drive.
+    def evaluate(x, jac=False):
+        zr, zs, drive = x[:n], x[n:2*n], x[-1]
+        gap = 1+zr-zs
+        if min(gap) <= 0:
+            return None
+        raw = 1 + kg*g_0/f0*(zr-zs) + cr*v*g_0/f0*(d1@zr)
+        width = .05
+        force = width*(np.logaddexp(0., raw/width)-np.logaddexp(0., (raw-chi)/width))
+        force[fail] = drive/gap[fail]**2 if mode == "stuck" else drive
+        if not jac:
+            return np.r_[g_0/f0*(lr@zr)+force-1, g_0/f0*(ls@zs)-force+1]
+        slope = expit(raw/width)-expit((raw-chi)/width)
+        slope[fail] = 0
+        k = slope*kg*g_0/f0
+        if mode == "stuck":
+            k[fail] = -2*drive/gap[fail]**3
+        e = diags(k)
+        a = e + diags(slope*cr*v*g_0/f0)@d1
+        u = fail.astype(float)
+        if mode == "stuck":
+            u[fail] /= gap[fail]**2
+        return bmat([[g_0/f0*lr+a, -e, csc_matrix(u[:,None])],
+                     [-a, g_0/f0*ls+e, csc_matrix(-u[:,None])]], format="csc")
+
+    def permutation_sign(p):
+        visited = np.zeros(len(p), bool)
+        parity = 0
+        for i in range(len(p)):
+            if not visited[i]:
+                parity ^= 1
+                while not visited[i]:
+                    visited[i] = True
+                    parity ^= 1
+                    i = p[i]
+        return 1-2*parity
+
+    def correct(x, constraint, value):
+        for _ in range(28):
+            residual = evaluate(x)
+            if residual is None:
+                return None
+            residual = np.r_[residual, (constraint@x)[0]-value]
+            norm = np.linalg.norm(residual, np.inf)
+            if norm < 3e-8:
+                return x
+            jac = bmat([[evaluate(x, True)], [constraint]], format="csc")
+            delta = spsolve(jac, -residual)
+            for scale in 2.**(-np.arange(14)):
+                trial = x+scale*delta
+                rr = evaluate(trial)
+                if rr is not None and max(np.linalg.norm(rr,np.inf),
+                                          abs((constraint@trial)[0]-value)) < norm:
+                    x = trial
+                    break
+            else:
+                return None
+        return None
+
+    drive_row = csc_matrix(([1.], ([0], [2*n])), shape=(1,2*n+1))
+    x = np.zeros(2*n+1)
+    x[-1] = 1.
+    x = correct(x, drive_row, 1.)
+    step = .04
+    previous_sign = None
+    while x is not None:
+        gap_center = (border@x)[0]
+        jac = evaluate(x, True)
+        lu = splu(jac[:,:-1])
+        sign = permutation_sign(lu.perm_r)*permutation_sign(lu.perm_c)*np.prod(np.sign(lu.U.diagonal()))
+        tangent = lu.solve(-jac[:,-1].toarray().ravel())
+        du_dgap = 1/(tangent[mid]-tangent[n+mid])
+        if previous_sign is not None and sign != previous_sign and slope_prev*du_dgap < 0:
+            # The bordered Jacobian stays regular at a simple fold. Differentiate
+            # the converged branch with respect to center gap to locate du/dgap=0.
+            def fold_slope(gap):
+                point = correct(x, border, gap)
+                if point is None:
+                    raise RuntimeError("Could not refine bracketed fold")
+                augmented = bmat([[evaluate(point, True)], [border]], format="csc")
+                return spsolve(augmented, np.r_[np.zeros(2*n), 1.])[-1]
+            fold_gap = brentq(fold_slope, *sorted((gap_prev, gap_center)), xtol=1e-10)
+            fold = correct(x, border, fold_gap)
+            if (target-1)*(fold[-1]-target) >= 0:
+                # Target could lie between the two sampled drives and the extremum.
+                def bias_error(gap):
+                    return correct(x, border, gap)[-1] - target
+                gap = brentq(bias_error, *sorted((gap_prev, fold_gap)))
+                final = correct(x, border, gap)
+                peak = float(np.max(np.abs(final[:n]-final[n:-1])))*g_0*1000
+                return dict(ok=peak < g_0*1000, status="equilibrium" if peak < g_0*1000 else "wall",
+                            peak_gap_mm=peak)
+            return dict(ok=False, status="fold", fold_gap=fold_gap, fold_drive=fold[-1],
+                        peak_gap_mm=max(abs(fold[:n]-fold[n:-1]))*g_0*1000)
+        if (target-1)*(x[-1]-target) >= -1e-11:
+            final = correct(x, drive_row, target)
+            if final is None:
+                break
+            peak = max(abs(final[:n]-final[n:-1]))*g_0*1000
+            return dict(ok=peak<1000*g_0, status="equilibrium" if peak<1000*g_0 else "wall",
+                        peak_gap_mm=peak)
+        if max(abs(x[:n]-x[n:-1])) >= 1:
+            return dict(ok=False, status="wall", peak_gap_mm=max(abs(x[:n]-x[n:-1]))*g_0*1000)
+        previous_sign, slope_prev, gap_prev = sign, du_dgap, gap_center
+        # Interpolate to target drive before taking a full displacement step.
+        jump = (target-x[-1])/du_dgap
+        if 0 < direction*jump < step*1.3:
+            trial = correct(x, drive_row, target)
+            if trial is not None and abs((border@trial)[0]-gap_center) < 1.5*step:
+                x = trial
+                continue
+        trial = None
+        while step > 1e-5 and trial is None:
+            trial = correct(x, border, gap_center+direction*step)
+            if trial is None:
+                step *= .5
+        x = trial
+    return dict(ok=None, status="unresolved", peak_gap_mm=math.nan)
+
+
+def track_fault_transient(M_fail, chi, mode="stuck", dx=2., stop=.6, g0=.01, span=1600., relative_rate=True):
+    """Suddenly switch finite cells. Explicit material transport and Heun mechanical updates.
+
+    The incoming rotor is undisturbed. The sheath has the same local 3 rad/s
+    foundation as the BVP, with the 0.8 damping ratio of the track support.
+    """
+    v, mr, ms, f0 = 14000., 3., 7.1, 68.58
+    kg = 16*f0/g0
+    cr = 1.6*math.sqrt(mr*kg)
+    dt = dx/v
+    n = round(span/dx)
+    width = round(2*M_fail/dx)
+    if not math.isclose(width*dx, 2*M_fail):
+        raise ValueError("fault must span whole mesh cells")
+    fault = slice((n-width)//2, (n-width)//2+width)
+    state = np.zeros((4,n))  # zr, D_t zr, zs, d_t zs
+    peak = 0.
+
+    def rate(y):
+        zr, w, zs, u = y
+        raw = 1 + (kg*(zr-zs) + cr*(w-u if relative_rate else w))/f0
+        force = .05*(np.logaddexp(0.,raw/.05)-np.logaddexp(0.,(raw-chi)/.05))
+        if mode == "stuck":
+            force[fault] = chi / np.maximum(1+(zr[fault]-zs[fault])/g0,.001)**2
+        elif mode == "open":
+            force[fault] = 0.
         else:
             raise ValueError(mode)
+        df = f0*(force-1)
+        curv = (np.roll(y[::2],1,axis=1)-2*y[::2]+np.roll(y[::2],-1,axis=1))/dx**2
+        curv[0,0] = (zr[1]-2*zr[0])/dx**2
+        curv[0,-1] = 0.
+        bend = (np.roll(curv,1,axis=1)-2*curv+np.roll(curv,-1,axis=1))/dx**2
+        bend[0,0] = (curv[0,1]-2*curv[0,0]+zr[0]/dx**2)/dx**2
+        bend[0,-1] = curv[0,-2]/dx**2
+        rhs = np.array([w, (-df-2.51e4*bend[0])/mr, u,
+                        (df+5e5*curv[1]-5.02e4*bend[1])/ms-9*zs-4.8*u])
+        rhs[2:, :2] = rhs[2:, -2:] = 0.
+        return rhs
 
-        res_r = (L_r @ zr) + (f_mag - f_0)
-        res_s = (L_s @ zs) - (f_mag - f_0)
-        for idx_bc in (0, 1, n - 2, n - 1):
-            res_r[idx_bc] = zr[idx_bc]
-            res_s[idx_bc] = zs[idx_bc]
-
-        res_norm = float(max(np.max(np.abs(res_r)), np.max(np.abs(res_s))))
-        res_l2 = float(np.linalg.norm(np.concatenate([res_r, res_s])))
-        if res_norm < 1.0e-5:
-            converged = True
-            break
-
-        Jf_e = diags(df_deta, 0, format="csc")
-        Jf_r1 = diags(df_dr1, 0, format="csc") @ D1_up
-        J_rr = (L_r + Jf_e + Jf_r1).tolil()
-        J_rs = (-Jf_e).tolil()
-        J_sr = (-Jf_e - Jf_r1).tolil()
-        J_ss = (L_s + Jf_e).tolil()
-        for idx_bc in (0, 1, n - 2, n - 1):
-            J_rr[idx_bc, :] = 0.0; J_rr[idx_bc, idx_bc] = 1.0; J_rs[idx_bc, :] = 0.0
-            J_ss[idx_bc, :] = 0.0; J_ss[idx_bc, idx_bc] = 1.0; J_sr[idx_bc, :] = 0.0
-        J_full = bmat([[J_rr.tocsc(), J_rs.tocsc()], [J_sr.tocsc(), J_ss.tocsc()]], format="csc")
-        step = spsolve(J_full, -np.concatenate([res_r, res_s]))
-        max_ds = float(np.max(np.abs(step)))
-        alpha_cap = min(1.0, (0.35 * g_0) / max_ds) if max_ds > 0.0 else 1.0
-        # Backtracking Armijo line search in Euclidean residual norm ||R||_2:
-        accepted = False
-        for bt in (1.0, 0.5, 0.25, 0.1, 0.02, 0.005):
-            al = alpha_cap * bt
-            zr_t = zr + al * step[:n]
-            zs_t = zs + al * step[n:]
-            eta_t = zr_t - zs_t
-            if float(np.min(g_0 + eta_t)) <= 1.0e-4 * g_0:
-                continue
-            fr_t = f_0 + K_gap * eta_t + C_r * v_r * (D1_up @ zr_t)
-            ul_t = fr_t / eps_f; uh_t = (fr_t - chi * f_0) / eps_f
-            fm_t = eps_f * (np.maximum(ul_t, 0.0) + np.log1p(np.exp(-np.abs(ul_t))) - np.maximum(uh_t, 0.0) - np.log1p(np.exp(-np.abs(uh_t))))
-            if mode == "open":
-                fm_t[fail] = 0.0
-            elif mode == "stuck":
-                fm_t[fail] = chi * f_0 * ((g_0 / (g_0 + eta_t[fail])) ** 2)
-            rr_t = (L_r @ zr_t) + (fm_t - f_0); rs_t = (L_s @ zs_t) - (fm_t - f_0)
-            for idx_bc in (0, 1, n - 2, n - 1):
-                rr_t[idx_bc] = zr_t[idx_bc]; rs_t[idx_bc] = zs_t[idx_bc]
-            if float(np.linalg.norm(np.concatenate([rr_t, rs_t]))) < (1.0 - 1.0e-4 * al) * res_l2:
-                zr, zs = zr_t, zs_t
-                accepted = True
-                break
-        if not accepted:
-            break
-
-    eta = zr - zs
-    peak_gap_mm = float(np.max(np.abs(eta))) * 1.0e3
-    return {
-        "ok": converged and (peak_gap_mm < g_0 * 1.0e3),
-        "peak_gap_mm": peak_gap_mm,
-        "zr_peak_mm": float(np.max(np.abs(zr))) * 1.0e3,
-        "zs_peak_mm": float(np.max(np.abs(zs))) * 1.0e3,
-    }
+    for tick in range(1, math.ceil(stop/dt)+1):
+        # Convect the rotor exactly one mesh interval on the characteristic grid.
+        state[:2,1:] = state[:2,:-1]
+        state[:2,0] = 0.
+        k1 = rate(state)
+        state += dt/2*(k1 + rate(state+dt*k1))
+        excursion = max(abs(state[0]-state[2]))
+        peak = max(peak, excursion)
+        if excursion >= g0:
+            return dict(status="contact", time=tick*dt, peak_gap_mm=1000*peak,
+                        position_m=(np.argmax(abs(state[0]-state[2]))-n//2)*dx)
+    return dict(status="clear at horizon", time=tick*dt, peak_gap_mm=1000*peak,
+                final_gap_mm=1000*excursion)
 
 
 # ============================================================================
@@ -838,16 +913,21 @@ def main() -> None:
     print("\n=== 3. 80 km Cruise Track Dropout Envelope (2.0 m cells, g_0 = 10 mm, T_s = 500 kN) ===")
     for mode in ("open", "frozen", "stuck"):
         for chi in (2.0, 4.0):
-            best_m = 0
-            best_pk = 0.0
-            for m in range(1, 32):
-                r = track_dropout_bvp(m, chi, mode)
-                if r["ok"]:
-                    best_m = m
-                    best_pk = float(r["peak_gap_mm"])
-                else:
+            for m in range(1, 790):
+                result = track_dropout_bvp(m, chi, mode)
+                if result["ok"] is None:
+                    raise RuntimeError(f"Unresolved cruise continuation at M={m}: {result}")
+                if not result["ok"]:
+                    print(f"  {mode} chi={chi:g}: M={m-1} before {result['status']}", end="")
+                    if result["status"] == "fold":
+                        print(f" at drive {result['fold_drive']:.5f}", end="")
+                    print()
                     break
-            print(f"  mode={mode:6s}, chi={chi:3.1f}: M_max = {best_m:2d} cells ({2.0*best_m:4.1f} m), peak |eta| = {best_pk:5.2f} mm")
+    for cells, drive in [(1, 2.), (2, 2.), (1, 4.)]:
+        transient = track_fault_transient(cells, drive, dx=1., stop=2.)
+        expected = "clear at horizon" if (cells, drive) == (1, 2.) else "contact"
+        assert transient["status"] == expected, transient
+        print(f"  sudden stuck M={cells}, chi={drive:g}: {transient}")
 
     print("\n=== 4. Vehicle + Sled Bolus Transit on 80 km Track (Lofstrom 5 t vs Full 7 t Equatorial) ===")
     lof_sub = lofstrom_bolus_surge(0.658 * 8_000.0, 5_000.0, delta_z_allow=0.005, V_o_override=8_000.0, mu_override=2.0)
